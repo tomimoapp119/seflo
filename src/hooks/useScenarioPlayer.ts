@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer } from 'react';
 import {
+  PHASES,
   PLAYBACK_SPEEDS,
+  canEnterPhase,
   canGoNext,
   canGoPrev,
   createInitialPlayerState,
@@ -12,6 +14,7 @@ import {
   getVerifyResult,
   isSelectionComplete,
   scenarioPlayerReducer,
+  type Phase,
   type PlaybackSpeed,
   type PlayerAction,
   type PlayerState,
@@ -89,6 +92,11 @@ export function useScenarioPlayer(scenario: Scenario) {
       canGoPrev: canGoPrev(state),
       canGoNext: canGoNext(scenario, state),
       canGoToDefend: state.hasWatchedAttack,
+      /** フェーズの表示から各フェーズへ移れるか */
+      phaseAvailability: Object.fromEntries(PHASES.map((phase) => [phase, canEnterPhase(state, phase)])) as Record<
+        Phase,
+        boolean
+      >,
       isSelectionComplete: isSelectionComplete(scenario, state),
       lastPlayableIndex: getLastPlayableIndex(scenario, state),
       totalSteps: scenario.steps.length,

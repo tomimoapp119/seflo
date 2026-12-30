@@ -9,4 +9,24 @@
  */
 :root {
   color-scheme: light;
+  /*
+   * 画面下に固定した再生コントロールの高さぶん、フォーカス移動などのスクロールで余白を取る。
+   * 結果パネルへフォーカスを移したときに、パネルがコントロールの裏に隠れないようにするため
+   */
+  scroll-padding-bottom: 10rem;
+}
+
+/*
+ * 通信線の破線を、通信の向きへ流す（animate-flow）
+ * 設計意図: 止まった絵でも「どちらへ流れているか」が分かるようにする。破線の間隔（8 8）の1周期ぶん動かすと
+ * 継ぎ目なく繰り返せる。OS で「動きを減らす」が有効なら、使う側で motion-reduce:animate-none を付けて止める
+ */
+@theme {
+  --animate-flow: seflo-flow 0.8s linear infinite;
+
+  @keyframes seflo-flow {
+    to {
+      stroke-dashoffset: -16;
+    }
+  }
 }

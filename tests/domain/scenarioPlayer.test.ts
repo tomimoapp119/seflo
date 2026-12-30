@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_STEP_DURATION_MS,
+  canEnterPhase,
   canGoNext,
   canGoPrev,
   createInitialPlayerState,
@@ -8,6 +9,7 @@ import {
   getLastPlayableIndex,
   getStepDurationMs,
   getStepOutcome,
+  getStepOutcomeAt,
   getVerifyResult,
   isSelectionCorrect,
   scenarioPlayerReducer,
@@ -360,5 +362,64 @@ describe('複数スロット（Phase 2 を見越した確認）', () => {
     const end = run(multi, [TICK, TICK, TICK, TICK], verifying);
     expect(end).toMatchObject({ stepIndex: 3, isPlaying: false });
     expect(getVerifyResult(multi, end)?.outcome).toBe('breached');
+  });
+});
+
+describe('フェーズの表示から移れるか（canEnterPhase）', () => {
+  it('攻撃を最後まで見るまでは「1. 攻撃を見る」だけ押せる', () => {
+    const state = createInitialPlayerState();
+    expect(canEnterPhase(state, 'attack')).toBe(true);
+    expect(canEnterPhase(state, 'defend')).toBe(false);
+    expect(canEnterPhase(state, 'verify')).toBe(false);
+  });
+
+  it('攻撃を最後まで見ると「2. 防御を配置」が押せる', () => {
+    const state = run(scenario, [NEXT, NEXT]);
+    expect(canEnterPhase(state, 'defend')).toBe(true);
+    expect(canEnterPhase(state, 'verify')).toBe(false);
+  });
+
+  it('防御配置フェーズでは「3. 防御を検証」が押せ、今の「2.」は押せない', () => {
+    const state = atDefend();
+    expect(canEnterPhase(state, 'defend')).toBe(false);
+    expect(canEnterPhase(state, 'verify')).toBe(true);
+  });
+
+  it('検証フェーズからは防御配置へ戻れる（選択は残る）', () => {
+    const state = atVerify({ auth_gate: 'mfa' });
+    expect(canEnterPhase(state, 'defend')).toBe(true);
+    expect(canEnterPhase(state, 'verify')).toBe(false);
+    const back = run(scenario, [{ type: 'goToDefend' }], state);
+    expect(back).toMatchObject({ phase: 'defend', selections: { auth_gate: 'mfa' } });
+  });
+
+  it('押せると判定したフェーズは、実際に reducer で移れる', () => {
+    const cases: [PlayerState, PlayerAction][] = [
+      [run(scenario, [NEXT, NEXT]), { type: 'goToDefend' }],
+      [run(scenario, [select('auth_gate', 'mfa')], atDefend()), { type: 'startVerify' }],
+      [atVerify({ auth_gate: 'mfa' }), { type: 'goToAttack' }],
+    ];
+    for (const [state, action] of cases) {
+      expect(scenarioPlayerReducer(scenario, state, action).phase).not.toBe(state.phase);
+    }
+  });
+});
+
+describe('任意のステップの見え方（getStepOutcomeAt）', () => {
+  it('攻撃フェーズでは、防御で止まりうるステップは「防御なしで通る」', () => {
+    const state = createInitialPlayerState();
+    expect(getStepOutcomeAt(scenario, state, 0)).toBe('normal');
+    expect(getStepOutcomeAt(scenario, state, 2)).toBe('vulnerable');
+  });
+
+  it('検証フェーズでは、表示中より先のステップの結果も同じ規則で求める', () => {
+    expect(getStepOutcomeAt(scenario, atVerify({ auth_gate: 'mfa' }), 2)).toBe('blocked');
+    expect(getStepOutcomeAt(scenario, atVerify({ auth_gate: 'password_change' }), 2)).toBe('bypassed');
+  });
+
+  it('防御配置フェーズと範囲外は null', () => {
+    expect(getStepOutcomeAt(scenario, atDefend(), 0)).toBeNull();
+    expect(getStepOutcomeAt(scenario, createInitialPlayerState(), 3)).toBeNull();
+    expect(getStepOutcomeAt(scenario, createInitialPlayerState(), -1)).toBeNull();
   });
 });

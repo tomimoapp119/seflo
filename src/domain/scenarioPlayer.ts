@@ -12,6 +12,9 @@ import { isDefendableStep, type DefenseOption, type Scenario, type ScenarioStep 
 
 export type Phase = 'attack' | 'defend' | 'verify';
 
+/** 学習フェーズの順番（フェーズ表示の並び） */
+export const PHASES: readonly Phase[] = ['attack', 'defend', 'verify'];
+
 export const PLAYBACK_SPEEDS = [0.5, 1, 1.5] as const;
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 
@@ -121,12 +124,21 @@ export function getDecisiveStepIndex(scenario: Scenario): number {
   return scenario.steps.findIndex(isDefendableStep);
 }
 
-export function getStepOutcome(scenario: Scenario, state: PlayerState): StepOutcome | null {
-  const step = getCurrentStep(scenario, state);
+/**
+ * 指定ステップの見え方（防御配置フェーズ・範囲外では null）
+ * 設計意図: 描画側が、表示中より前のステップの結果（被害が積み重なる様子）も同じ規則で求められるようにする
+ */
+export function getStepOutcomeAt(scenario: Scenario, state: PlayerState, index: number): StepOutcome | null {
+  if (state.phase === 'defend') return null;
+  const step = scenario.steps[index];
   if (!step) return null;
   if (!isDefendableStep(step)) return 'normal';
   if (state.phase === 'attack') return 'vulnerable';
-  return isStepBlocked(scenario, state, state.stepIndex) ? 'blocked' : 'bypassed';
+  return isStepBlocked(scenario, state, index) ? 'blocked' : 'bypassed';
+}
+
+export function getStepOutcome(scenario: Scenario, state: PlayerState): StepOutcome | null {
+  return getStepOutcomeAt(scenario, state, state.stepIndex);
 }
 
 /** 表示中のステップの解説文（防御配置フェーズでは null） */
@@ -150,6 +162,25 @@ export function canGoPrev(state: PlayerState): boolean {
 
 export function canGoNext(scenario: Scenario, state: PlayerState): boolean {
   return state.phase !== 'defend' && state.stepIndex < getLastPlayableIndex(scenario, state);
+}
+
+/**
+ * フェーズの表示（ヘッダー）から、指定のフェーズへ移れるか
+ *
+ * 設計意図:
+ * - reducer の goToAttack / goToDefend / startVerify の受け付け条件と同じにし、押しても何も起きないボタンを作らない
+ * - 「1. 攻撃を見る」は常に押せる（攻撃フェーズ中に押すと再生だけ止まる：要件定義書 3.4 改訂）
+ * - 「3. 防御を検証」は防御配置フェーズからだけ押せる。未選択なら押した後に reducer が未配置ガードを出す
+ */
+export function canEnterPhase(state: PlayerState, phase: Phase): boolean {
+  switch (phase) {
+    case 'attack':
+      return true;
+    case 'defend':
+      return state.hasWatchedAttack && state.phase !== 'defend';
+    case 'verify':
+      return state.phase === 'defend';
+  }
 }
 
 /** すべての防御スロットに防御パーツが装着されているか（検証へ進む条件） */

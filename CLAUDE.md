@@ -10,7 +10,7 @@
 ## 技術スタック・開発フェーズ
 - React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
 - テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
-- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 1**（開発・個人検証）。Step 2 完了、次は Step 3
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 1**（開発・個人検証）。Step 3 完了、次は Step 4
 
 ## 主なファイル
 - `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）
@@ -18,7 +18,11 @@
 - `src/domain/scenarioPlayer.ts`：再生の状態遷移（純粋な reducer）と、勝敗・解説文などのセレクター
 - `src/hooks/useScenarioPlayer.ts`：タイマーだけを持つ薄いフック
 - `src/components/icons/`：SVG イラスト。`IconFrame.tsx`（共通の外枠・状態の目印）、`palette.ts`（使ってよい色）、`registry.ts`（名前→SVG の対応表）
-- `src/components/preview/`：Step 1〜2 の動作確認画面とイラスト見本（Step 3 で本番の画面に置き換える）
+- `src/components/MainScreen.tsx`：メイン学習画面。表示だけの状態（再生を始めたか・アセットが着いたか・ポップアップ）を持つ
+- `src/components/stage/`：ステージ。`stageGeometry.ts`（座標・弧・スロット位置・アセットの経路）、`stageStatus.ts`（イラストの状態の規則）は純粋関数（ADR-009）
+- `src/components/controls/`：再生バー・防御パーツの選択・結果パネル／`src/components/layout/`：ヘッダー・フェーズ表示／`src/components/ui/`：ボタンの見た目・フォーカス
+- `src/hooks/useMediaQuery.ts`（画面幅・動きを減らす設定）、`src/hooks/usePlayerKeyboard.ts`（Space・←→）
+- `src/components/dev/IconGallery.tsx`：イラスト見本。開発サーバーの `/#icons` でだけ開く（本番ビルドに含めない）
 
 ## コマンド
 ```bash

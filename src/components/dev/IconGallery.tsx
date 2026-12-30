@@ -10,11 +10,12 @@ import { VaultServerIcon } from '../icons/VaultServerIcon.tsx';
 import { ICON_STATUSES, type IconStatus, type StatusIconProps } from '../icons/types.ts';
 
 /**
- * SVG イラストの見本一覧（Step 2 の目視確認用）
+ * SVG イラストの見本一覧（開発時の目視確認用）
  *
  * 設計意図:
  * - 全イラストを3つの状態で並べ、統一感・状態の見分けやすさをブラウザで確認できるようにする
- * - Step 3 で本番の画面に置き換えるときに、動作確認画面と一緒に外す
+ * - 開発サーバーの `/#icons` でだけ開く。本番ビルドには含めない（App.tsx で import.meta.env.DEV のときだけ読み込む）。
+ *   Phase 2 でイラストを追加するときに、規格のテスト（tests/components/icons.test.tsx）と合わせて見た目を確かめるため
  */
 
 const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIconProps> }[] = [
@@ -37,7 +38,7 @@ export function IconGallery() {
   return (
     <section aria-labelledby="icon-gallery-heading" className="w-full rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm">
       <h2 id="icon-gallery-heading" className="text-lg font-bold text-slate-900">
-        イラスト見本（Step 2 確認用）
+        イラスト見本（開発用）
       </h2>
       <div className="mt-2 flex items-center gap-3 text-sm text-slate-700">
         <SefloLogo className="h-10 w-10" />
