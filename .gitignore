@@ -1,0 +1,44 @@
+# ============================================================================
+# Seflo .gitignore
+# 設計意図:
+# - 秘密情報・環境変数ファイル (.env*) をコミットさせないフェイルセーフを最優先で定義する
+#   （Seflo は現時点で環境変数を持たないが、将来の追加時に事故が起きないよう先に塞いでおく）
+# - ビルド成果物・依存パッケージ・OS生成ファイル・テストカバレッジを除外しリポジトリを清潔に保つ
+# ============================================================================
+
+# 環境変数・秘密情報（テンプレート .env.example のみ例外として追跡）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 依存パッケージ・キャッシュ
+node_modules/
+.npm/
+.vite/
+
+# ビルド成果物・テスト出力
+dist/
+dist-ssr/
+coverage/
+*.local
+
+# ログ
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# エディタ・OS生成ファイル
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

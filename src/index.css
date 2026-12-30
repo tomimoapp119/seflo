@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+/*
+ * 設計意図:
+ * - Tailwind CSS v4 の CSS ファースト設定を採用し、設定ファイル（tailwind.config）を持たない
+ * - フォントは Tailwind 既定のシステムフォントを使い、Web フォントの外部読み込みをしない
+ *   （外部通信ゼロ・維持費ゼロの方針：ADR-001）
+ * - ダークモードは要件外のため持たない。配色のコントラスト検証をライト 1 系統に絞り保守負担を減らす
+ */
+:root {
+  color-scheme: light;
+}

@@ -1,0 +1,32 @@
+# Seflo（プロジェクト固有ルール）
+
+共通ルールは `~/.claude/CLAUDE.md` に従う。ここにはこのリポジトリ固有の情報だけを書く。
+
+## 作業開始時に読む文書
+- [docs/requirements.md](docs/requirements.md)：要件定義書。「（改訂）」の付いた項目が最新の確定仕様
+- [seflo_ai.md](seflo_ai.md)：Step 1〜4 の実装依頼。要件定義書と食い違う場合は要件定義書を優先
+- [docs/maintenance/03_decision_records_adr.md](docs/maintenance/03_decision_records_adr.md)：設計判断（最新の ADR から読む）
+
+## 技術スタック・開発フェーズ
+- React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
+- テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 1**（開発・個人検証）。Step 0 完了、次は Step 1
+
+## コマンド
+```bash
+npm run dev                              # 開発サーバー（http://localhost:5173）
+npm run typecheck                        # 型チェック
+npm test                                 # 全テスト
+npm run build                            # 型チェック＋本番ビルド
+npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
+```
+
+## このプロジェクトの制約
+- 維持コストは金額・保守の手間ともに限りなくゼロ（ADR-001）。費用や定常作業が新たに発生する仕組みは、導入前に理由とコストを示して判断を仰ぐ。
+- アプリ本体は外部通信ゼロ。Sentry・アクセス解析・Webフォント・CDN を使わない（ADR-001 / ADR-002）。
+- シナリオは `src/data/scenarios/<id>.json` に置き、型の付いていない値として読み込んで Zod で検証する。正解パーツをコードに書き込まない（ADR-003）。
+- 防御パーツの `tooltip` に答えのヒントを書かない。理由は `feedback` に書く（要件定義書 3.5）。
+- ステップ再生の状態遷移は純粋な reducer に置き、`useScenarioPlayer` はタイマーだけを持つ（ADR-004）。
+- 文字・線・輪郭には濃い色、塗りにはパレットの色を使う。ライトモードのみ（ADR-005）。
+- `dangerouslySetInnerHTML` は使わない。
+- コードを変えたら、要件定義書・ADR・README の進み具合を同じ変更で更新する。

@@ -1,0 +1,76 @@
+# ============================================================================
+# Seflo CI 品質・セキュリティゲート
+# 設計意図:
+# - ITGC 自動統制として、秘密情報検知（gitleaks）・依存脆弱性監査（high 以上）・型チェック・
+#   テスト・本番ビルド・公開ソースマップ検査を main への push / PR ごとに必ず実行する
+# - 維持費ゼロ方針（ADR-001）のため GitHub Actions 無料枠内に収める：
+#   同一ブランチの古い実行は自動キャンセルし、各ジョブにタイムアウトを設けて暴走課金・枠浪費を防ぐ
+# ============================================================================
+name: CI Quality & Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 注意: gitleaks-action は個人アカウントのリポジトリでは無料。組織アカウントへ移す場合はライセンスキーが必要になる
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-and-test:
+    name: Audit, Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Dependency vulnerability audit (high+)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Verify no public source maps in dist
+        run: |
+          if [ -n "$(find dist -name '*.map')" ]; then
+            echo "ERROR: Public .map files found in dist/"
+            exit 1
+          fi
