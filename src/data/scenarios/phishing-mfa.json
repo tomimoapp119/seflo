@@ -1,0 +1,80 @@
+{
+  "id": "phishing-mfa",
+  "title": "フィッシング詐欺と多要素認証（MFA）",
+  "description": "偽メールでパスワードが盗まれても、MFAがあれば不正ログインを防げる仕組みを学びます。",
+  "nodes": [
+    {
+      "id": "attacker",
+      "type": "attacker",
+      "label": "攻撃者",
+      "x": 15,
+      "y": 50,
+      "tooltip": "偽のメールやサイトを使って社内情報を狙う悪意ある第三者。"
+    },
+    {
+      "id": "employee",
+      "type": "user_pc",
+      "label": "社員のPC",
+      "x": 50,
+      "y": 50,
+      "tooltip": "日常業務でメールや社内システムを利用する社員の端末。"
+    },
+    {
+      "id": "server",
+      "type": "vault_server",
+      "label": "社内サーバー",
+      "x": 85,
+      "y": 50,
+      "tooltip": "顧客情報や機密データが保管されている重要なサーバー。"
+    }
+  ],
+  "defenseOptions": [
+    {
+      "id": "mfa",
+      "label": "多要素認証（MFA）",
+      "icon": "shield_phone",
+      "tooltip": "パスワードに加えて、スマホアプリ等での承認を必要とする仕組み。",
+      "feedback": "パスワードが盗まれても、攻撃者は社員のスマホを持っていないため承認できません。だから不正ログインを防げました。"
+    },
+    {
+      "id": "password_change",
+      "label": "定期的なパスワード変更",
+      "icon": "key_refresh",
+      "tooltip": "パスワードを一定期間ごとに新しいものへ変える運用。",
+      "feedback": "フィッシングで盗まれたパスワードは、盗まれた直後にすぐ使われます。次の変更日を待たずに侵入されるため、定期変更だけでは防げません。"
+    }
+  ],
+  "defenseSlots": [
+    {
+      "id": "auth_gate",
+      "targetNode": "server",
+      "correctDefenseId": "mfa"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "from": "attacker",
+      "to": "employee",
+      "asset": "fake_mail",
+      "caption": "公式を装った偽メールが社員に届きます。"
+    },
+    {
+      "step": 2,
+      "from": "employee",
+      "to": "attacker",
+      "asset": "stolen_password",
+      "caption": "社員が偽サイトに入力してしまい、パスワードが盗まれます。"
+    },
+    {
+      "step": 3,
+      "from": "attacker",
+      "to": "server",
+      "asset": "stolen_password",
+      "blockedBy": "mfa",
+      "captionVulnerable": "盗んだパスワードだけで社内サーバーに侵入成功！情報が流出します。",
+      "captionProtected": "パスワードは合致しても、手元のスマホ承認（MFA）がなくブロック！",
+      "captionWrongDefense": "定期変更していても、今盗まれたパスワードはそのまま使われてしまいます！"
+    }
+  ]
+}

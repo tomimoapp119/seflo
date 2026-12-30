@@ -1,0 +1,364 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BASE_STEP_DURATION_MS,
+  canGoNext,
+  canGoPrev,
+  createInitialPlayerState,
+  getCaption,
+  getLastPlayableIndex,
+  getStepDurationMs,
+  getStepOutcome,
+  getVerifyResult,
+  isSelectionCorrect,
+  scenarioPlayerReducer,
+  type PlaybackSpeed,
+  type PlayerAction,
+  type PlayerState,
+} from '../../src/domain/scenarioPlayer.ts';
+import type { Scenario } from '../../src/schemas/scenario.ts';
+import { multiSlotScenario, phishingScenario } from '../fixtures/scenarioFixtures.ts';
+
+/**
+ * ステップ再生 reducer のテスト（要件定義書 3.4 の確定値に対応）
+ *
+ * 観点: 再生/一時停止 / 自動再生の停止位置 / 境界値 / 割り込み / フェーズ移動の条件 /
+ *       防御選択と未配置ガード / 正解・誤答の判定と解説文 / 複数スロット
+ */
+
+const scenario = phishingScenario();
+
+/** 操作を順に適用した結果の状態 */
+function run(target: Scenario, actions: PlayerAction[], from: PlayerState = createInitialPlayerState()): PlayerState {
+  return actions.reduce((state, action) => scenarioPlayerReducer(target, state, action), from);
+}
+
+const NEXT: PlayerAction = { type: 'next' };
+const TICK: PlayerAction = { type: 'tick' };
+const select = (slotId: string, defenseId: string): PlayerAction => ({ type: 'selectDefense', slotId, defenseId });
+
+/** 攻撃フェーズを最後まで見て、防御配置フェーズへ進んだ状態 */
+function atDefend(target: Scenario = scenario): PlayerState {
+  const watchAll = Array.from({ length: target.steps.length - 1 }, () => NEXT);
+  return run(target, [...watchAll, { type: 'goToDefend' }]);
+}
+
+/** 指定の防御を装着して検証フェーズへ進んだ状態 */
+function atVerify(selections: Record<string, string>, target: Scenario = scenario): PlayerState {
+  const selectActions = Object.entries(selections).map(([slotId, defenseId]) => select(slotId, defenseId));
+  return run(target, [...selectActions, { type: 'startVerify' }], atDefend(target));
+}
+
+describe('初期状態', () => {
+  it('攻撃フェーズの先頭ステップで停止している', () => {
+    const state = createInitialPlayerState();
+    expect(state).toMatchObject({ phase: 'attack', stepIndex: 0, isPlaying: false, speed: 1, hasWatchedAttack: false });
+    expect(state.selections).toEqual({});
+  });
+
+  it('先頭ステップでは「戻る」が非活性、「進む」は活性', () => {
+    const state = createInitialPlayerState();
+    expect(canGoPrev(state)).toBe(false);
+    expect(canGoNext(scenario, state)).toBe(true);
+  });
+});
+
+describe('再生・一時停止', () => {
+  it('play で再生し、pause で止まる', () => {
+    const playing = run(scenario, [{ type: 'play' }]);
+    expect(playing.isPlaying).toBe(true);
+    expect(run(scenario, [{ type: 'pause' }], playing).isPlaying).toBe(false);
+  });
+
+  it('togglePlay で再生と停止が切り替わる', () => {
+    const once = run(scenario, [{ type: 'togglePlay' }]);
+    expect(once.isPlaying).toBe(true);
+    expect(run(scenario, [{ type: 'togglePlay' }], once).isPlaying).toBe(false);
+  });
+
+  it('停止中の pause は同じ状態を返す（無駄な再描画をしない）', () => {
+    const state = createInitialPlayerState();
+    expect(scenarioPlayerReducer(scenario, state, { type: 'pause' })).toBe(state);
+  });
+
+  it('停止中の tick は何もしない', () => {
+    const state = createInitialPlayerState();
+    expect(scenarioPlayerReducer(scenario, state, TICK)).toBe(state);
+  });
+
+  it('tick で1ステップずつ進み、最終ステップで自動的に止まる', () => {
+    const first = run(scenario, [{ type: 'play' }, TICK]);
+    expect(first).toMatchObject({ stepIndex: 1, isPlaying: true });
+    const last = run(scenario, [TICK], first);
+    expect(last).toMatchObject({ stepIndex: 2, isPlaying: false });
+  });
+
+  it('最終ステップで play を押すと先頭から再生し直し、runId が増える', () => {
+    const atEnd = run(scenario, [NEXT, NEXT]);
+    const replay = run(scenario, [{ type: 'play' }], atEnd);
+    expect(replay).toMatchObject({ stepIndex: 0, isPlaying: true, runId: atEnd.runId + 1 });
+  });
+
+  it('reset は先頭から再生し直す（リセット＝最初から再生）', () => {
+    const middle = run(scenario, [NEXT]);
+    const reset = run(scenario, [{ type: 'reset' }], middle);
+    expect(reset).toMatchObject({ stepIndex: 0, isPlaying: true, runId: middle.runId + 1 });
+  });
+});
+
+describe('ステップ移動の境界値と割り込み', () => {
+  it('先頭で prev を押しても先頭のまま', () => {
+    const state = createInitialPlayerState();
+    expect(scenarioPlayerReducer(scenario, state, { type: 'prev' })).toBe(state);
+  });
+
+  it('最終ステップで next を押しても最終ステップのまま（「進む」は非活性）', () => {
+    const atEnd = run(scenario, [NEXT, NEXT]);
+    expect(atEnd.stepIndex).toBe(2);
+    expect(canGoNext(scenario, atEnd)).toBe(false);
+    expect(canGoPrev(atEnd)).toBe(true);
+    expect(run(scenario, [NEXT], atEnd)).toBe(atEnd);
+  });
+
+  it('自動再生中に next を押すと一時停止して1つ進む', () => {
+    const state = run(scenario, [{ type: 'play' }, NEXT]);
+    expect(state).toMatchObject({ stepIndex: 1, isPlaying: false });
+  });
+
+  it('自動再生中に prev を押すと一時停止して1つ戻る', () => {
+    const state = run(scenario, [{ type: 'play' }, TICK, { type: 'prev' }]);
+    expect(state).toMatchObject({ stepIndex: 0, isPlaying: false });
+  });
+
+  it('自動再生中に先頭で prev を押すと、位置は変えずに一時停止する', () => {
+    const state = run(scenario, [{ type: 'play' }, { type: 'prev' }]);
+    expect(state).toMatchObject({ stepIndex: 0, isPlaying: false });
+  });
+
+  it('割り込みで止めた後の tick では進まない（タイマーの取り残し対策）', () => {
+    const paused = run(scenario, [{ type: 'play' }, NEXT]);
+    expect(run(scenario, [TICK], paused)).toBe(paused);
+  });
+});
+
+describe('再生速度', () => {
+  it.each([
+    [0.5, 4000],
+    [1, 2000],
+    [1.5, 1333],
+  ] as const)('%sx の1ステップは %i ミリ秒', (speed, expected) => {
+    expect(getStepDurationMs(speed)).toBe(expected);
+  });
+
+  it('基準時間は2秒', () => {
+    expect(BASE_STEP_DURATION_MS).toBe(2000);
+  });
+
+  it('速度を変えても再生状態と位置は変わらない', () => {
+    const playing = run(scenario, [{ type: 'play' }, TICK]);
+    const changed = run(scenario, [{ type: 'setSpeed', speed: 1.5 }], playing);
+    expect(changed).toMatchObject({ speed: 1.5, isPlaying: true, stepIndex: 1 });
+  });
+
+  it('対応していない速度は無視する', () => {
+    const state = createInitialPlayerState();
+    const invalid = { type: 'setSpeed', speed: 2 as PlaybackSpeed } as const;
+    expect(scenarioPlayerReducer(scenario, state, invalid)).toBe(state);
+  });
+});
+
+describe('フェーズ移動', () => {
+  it('攻撃を最後まで見るまでは防御配置へ進めない', () => {
+    const state = run(scenario, [NEXT]);
+    expect(state.hasWatchedAttack).toBe(false);
+    expect(run(scenario, [{ type: 'goToDefend' }], state)).toBe(state);
+  });
+
+  it('手動で最終ステップに着くと「攻撃を見た」になる', () => {
+    expect(run(scenario, [NEXT, NEXT]).hasWatchedAttack).toBe(true);
+  });
+
+  it('自動再生で最終ステップに着いても「攻撃を見た」になる', () => {
+    expect(run(scenario, [{ type: 'play' }, TICK, TICK]).hasWatchedAttack).toBe(true);
+  });
+
+  it('防御配置へ移ると再生が止まる', () => {
+    const watched = run(scenario, [NEXT, NEXT, { type: 'play' }]);
+    expect(watched.isPlaying).toBe(true);
+    expect(run(scenario, [{ type: 'goToDefend' }], watched)).toMatchObject({ phase: 'defend', isPlaying: false });
+  });
+
+  it('攻撃フェーズから直接検証へは進めない', () => {
+    const watched = run(scenario, [NEXT, NEXT]);
+    expect(run(scenario, [{ type: 'startVerify' }], watched)).toBe(watched);
+  });
+
+  it('攻撃フェーズで goToAttack を押すと、位置は変えずに再生だけ止める', () => {
+    const playing = run(scenario, [{ type: 'play' }, TICK]);
+    expect(run(scenario, [{ type: 'goToAttack' }], playing)).toMatchObject({
+      phase: 'attack',
+      stepIndex: 1,
+      isPlaying: false,
+    });
+  });
+
+  it('検証中に goToAttack で攻撃フェーズの先頭へ戻り、再生が止まる（選択は残す）', () => {
+    const verifying = atVerify({ auth_gate: 'mfa' });
+    expect(verifying.isPlaying).toBe(true);
+    const back = run(scenario, [{ type: 'goToAttack' }], verifying);
+    expect(back).toMatchObject({ phase: 'attack', stepIndex: 0, isPlaying: false });
+    expect(back.selections).toEqual({ auth_gate: 'mfa' });
+  });
+
+  it('防御配置フェーズでは再生・ステップ移動の操作を受け付けない', () => {
+    const defend = atDefend();
+    for (const action of [{ type: 'play' }, NEXT, { type: 'prev' }, { type: 'reset' }] as PlayerAction[]) {
+      expect(scenarioPlayerReducer(scenario, defend, action)).toBe(defend);
+    }
+    expect(canGoPrev(defend)).toBe(false);
+    expect(canGoNext(scenario, defend)).toBe(false);
+  });
+});
+
+describe('防御の選択と未配置ガード', () => {
+  it('防御配置フェーズで防御パーツを選べる', () => {
+    expect(run(scenario, [select('auth_gate', 'mfa')], atDefend()).selections).toEqual({ auth_gate: 'mfa' });
+  });
+
+  it('選び直すと上書きされる', () => {
+    const state = run(scenario, [select('auth_gate', 'mfa'), select('auth_gate', 'password_change')], atDefend());
+    expect(state.selections).toEqual({ auth_gate: 'password_change' });
+  });
+
+  it('存在しないスロット・防御パーツは無視する', () => {
+    const defend = atDefend();
+    expect(run(scenario, [select('unknown_gate', 'mfa')], defend)).toBe(defend);
+    expect(run(scenario, [select('auth_gate', 'vpn')], defend)).toBe(defend);
+  });
+
+  it('防御配置フェーズ以外では選べない', () => {
+    const state = createInitialPlayerState();
+    expect(run(scenario, [select('auth_gate', 'mfa')], state)).toBe(state);
+  });
+
+  it('未選択のまま検証しようとするとガードが出て、防御配置フェーズに留まる', () => {
+    const state = run(scenario, [{ type: 'startVerify' }], atDefend());
+    expect(state).toMatchObject({ phase: 'defend', defendGuard: 'missing_selection' });
+  });
+
+  it('ガードが出た後に防御パーツを選ぶとガードが消える', () => {
+    const state = run(scenario, [{ type: 'startVerify' }, select('auth_gate', 'mfa')], atDefend());
+    expect(state.defendGuard).toBeNull();
+  });
+
+  it('選択して検証を始めると、検証フェーズの先頭から自動再生する', () => {
+    expect(atVerify({ auth_gate: 'mfa' })).toMatchObject({
+      phase: 'verify',
+      stepIndex: 0,
+      isPlaying: true,
+      defendGuard: null,
+    });
+  });
+});
+
+describe('検証：正解（MFA）', () => {
+  const verifying = atVerify({ auth_gate: 'mfa' });
+
+  it('正解の判定になる', () => {
+    expect(isSelectionCorrect(scenario, verifying)).toBe(true);
+  });
+
+  it('防御で止まるステップで自動再生が終わり、結果は「防いだ」', () => {
+    const end = run(scenario, [TICK, TICK], verifying);
+    expect(end).toMatchObject({ stepIndex: 2, isPlaying: false });
+    expect(getStepOutcome(scenario, end)).toBe('blocked');
+    expect(getCaption(scenario, end)).toBe('パスワードは合致しても、手元のスマホ承認（MFA）がなくブロック！');
+    const result = getVerifyResult(scenario, end);
+    expect(result?.outcome).toBe('protected');
+    expect(result?.selectedOptions.map((option) => option.id)).toEqual(['mfa']);
+  });
+
+  it('再生の途中では結果を返さない', () => {
+    expect(getVerifyResult(scenario, run(scenario, [TICK], verifying))).toBeNull();
+  });
+});
+
+describe('検証：誤答（定期的なパスワード変更）', () => {
+  const verifying = atVerify({ auth_gate: 'password_change' });
+
+  it('不正解の判定になる', () => {
+    expect(isSelectionCorrect(scenario, verifying)).toBe(false);
+  });
+
+  it('防御をすり抜け、結果は「侵入された」。解説は選んだパーツの feedback', () => {
+    const end = run(scenario, [TICK, TICK], verifying);
+    expect(getStepOutcome(scenario, end)).toBe('bypassed');
+    expect(getCaption(scenario, end)).toBe('定期変更していても、今盗まれたパスワードはそのまま使われてしまいます！');
+    const result = getVerifyResult(scenario, end);
+    expect(result?.outcome).toBe('breached');
+    expect(result?.selectedOptions[0]?.feedback).toContain('定期変更だけでは防げません');
+  });
+
+  it('再挑戦すると防御配置へ戻り、選択が解除される', () => {
+    const retried = run(scenario, [TICK, TICK, { type: 'retry' }], verifying);
+    expect(retried).toMatchObject({ phase: 'defend', isPlaying: false, defendGuard: null });
+    expect(retried.selections).toEqual({});
+  });
+
+  it('検証フェーズ以外では再挑戦できない', () => {
+    const defend = atDefend();
+    expect(run(scenario, [{ type: 'retry' }], defend)).toBe(defend);
+  });
+});
+
+describe('解説文の切り替え', () => {
+  it('通常ステップは caption を出す', () => {
+    expect(getCaption(scenario, createInitialPlayerState())).toBe('公式を装った偽メールが社員に届きます。');
+    expect(getStepOutcome(scenario, createInitialPlayerState())).toBe('normal');
+  });
+
+  it('攻撃フェーズの防御で止まりうるステップは captionVulnerable を出す', () => {
+    const atEnd = run(scenario, [NEXT, NEXT]);
+    expect(getStepOutcome(scenario, atEnd)).toBe('vulnerable');
+    expect(getCaption(scenario, atEnd)).toBe('盗んだパスワードだけで社内サーバーに侵入成功！情報が流出します。');
+  });
+
+  it('防御配置フェーズでは解説文を出さない', () => {
+    expect(getCaption(scenario, atDefend())).toBeNull();
+    expect(getStepOutcome(scenario, atDefend())).toBeNull();
+  });
+});
+
+describe('複数スロット（Phase 2 を見越した確認）', () => {
+  const multi = multiSlotScenario();
+
+  it('すべてのスロットに装着するまで検証へ進めない', () => {
+    const state = run(multi, [select('gate1', 'mfa'), { type: 'startVerify' }], atDefend(multi));
+    expect(state).toMatchObject({ phase: 'defend', defendGuard: 'missing_selection' });
+  });
+
+  it('両方正解なら、最初の防御で止まって「防いだ」', () => {
+    const verifying = atVerify({ gate1: 'mfa', gate2: 'backup' }, multi);
+    expect(getLastPlayableIndex(multi, verifying)).toBe(1);
+    const end = run(multi, [TICK, TICK, TICK], verifying);
+    expect(end.stepIndex).toBe(1);
+    expect(getVerifyResult(multi, end)?.outcome).toBe('protected');
+  });
+
+  it('最初の防御をすり抜け、次の防御で止まった場合は「侵入された」（演出と結果を一致させる）', () => {
+    const verifying = atVerify({ gate1: 'password_change', gate2: 'backup' }, multi);
+    expect(getLastPlayableIndex(multi, verifying)).toBe(2);
+    const end = run(multi, [TICK, TICK, TICK], verifying);
+    expect(end.stepIndex).toBe(2);
+    expect(getStepOutcome(multi, end)).toBe('blocked');
+    const result = getVerifyResult(multi, end);
+    expect(result?.outcome).toBe('breached');
+    expect(result?.selectedOptions.map((option) => option.id)).toEqual(['password_change', 'backup']);
+  });
+
+  it('両方誤答なら最後のステップまで再生して「侵入された」', () => {
+    const verifying = atVerify({ gate1: 'password_change', gate2: 'password_change' }, multi);
+    const end = run(multi, [TICK, TICK, TICK, TICK], verifying);
+    expect(end).toMatchObject({ stepIndex: 3, isPlaying: false });
+    expect(getVerifyResult(multi, end)?.outcome).toBe('breached');
+  });
+});

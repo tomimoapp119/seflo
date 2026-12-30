@@ -1,0 +1,104 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PlaybackSpeed } from '../../src/domain/scenarioPlayer.ts';
+import { useScenarioPlayer } from '../../src/hooks/useScenarioPlayer.ts';
+import { phishingScenario } from '../fixtures/scenarioFixtures.ts';
+
+/**
+ * useScenarioPlayer（タイマー部分）のテスト
+ *
+ * 観点: 自動再生の間隔 / 速度の反映 / 最終ステップでの停止 / 割り込み後に勝手に進まない / 後片付け / 不正な入力のログ
+ * 状態遷移そのものの網羅は reducer のテスト（tests/domain/scenarioPlayer.test.ts）で行う
+ */
+
+const scenario = phishingScenario();
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function renderPlayer() {
+  return renderHook(() => useScenarioPlayer(scenario));
+}
+
+describe('useScenarioPlayer：自動再生', () => {
+  it('等倍では2秒ごとに1ステップ進み、最終ステップで止まる', () => {
+    const { result } = renderPlayer();
+    act(() => result.current.actions.play());
+
+    act(() => vi.advanceTimersByTime(1999));
+    expect(result.current.state.stepIndex).toBe(0);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current.state.stepIndex).toBe(1);
+
+    act(() => vi.advanceTimersByTime(2000));
+    expect(result.current.state).toMatchObject({ stepIndex: 2, isPlaying: false });
+    expect(result.current.derived.canGoToDefend).toBe(true);
+
+    act(() => vi.advanceTimersByTime(10000));
+    expect(result.current.state.stepIndex).toBe(2);
+  });
+
+  it('1.5x では約1.3秒ごとに進む', () => {
+    const { result } = renderPlayer();
+    act(() => {
+      result.current.actions.setSpeed(1.5);
+      result.current.actions.play();
+    });
+    expect(result.current.derived.stepDurationMs).toBe(1333);
+    act(() => vi.advanceTimersByTime(1333));
+    expect(result.current.state.stepIndex).toBe(1);
+  });
+
+  it('再生中に「進む」を押すと止まり、その後は時間がたっても進まない', () => {
+    const { result } = renderPlayer();
+    act(() => result.current.actions.play());
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => result.current.actions.next());
+    expect(result.current.state).toMatchObject({ stepIndex: 1, isPlaying: false });
+
+    act(() => vi.advanceTimersByTime(10000));
+    expect(result.current.state.stepIndex).toBe(1);
+  });
+
+  it('アンマウントするとタイマーが解除される', () => {
+    const { result, unmount } = renderPlayer();
+    act(() => result.current.actions.play());
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('useScenarioPlayer：不正な入力', () => {
+  it('存在しない防御パーツを選ぶと警告ログを出し、状態は変えない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { result } = renderPlayer();
+    act(() => {
+      result.current.actions.next();
+      result.current.actions.next();
+      result.current.actions.goToDefend();
+    });
+    const before = result.current.state;
+    act(() => result.current.actions.selectDefense('auth_gate', 'vpn'));
+
+    expect(result.current.state).toBe(before);
+    expect(warn).toHaveBeenCalledWith(
+      '[Seflo:ScenarioPlayer] 存在しない防御スロットまたは防御パーツが指定されました',
+      expect.objectContaining({ slotId: 'auth_gate', defenseId: 'vpn' }),
+    );
+  });
+
+  it('対応していない速度を指定すると警告ログを出し、速度は変えない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { result } = renderPlayer();
+    act(() => result.current.actions.setSpeed(3 as PlaybackSpeed));
+
+    expect(result.current.state.speed).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});

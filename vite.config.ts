@@ -20,5 +20,7 @@ export default defineConfig({
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
     clearMocks: true,
+    // 設計意図: テスト内で console 等を差し替えても、次のテストへ持ち越さない
+    restoreMocks: true,
   },
 });

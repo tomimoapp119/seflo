@@ -10,7 +10,14 @@
 ## 技術スタック・開発フェーズ
 - React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
 - テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
-- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 1**（開発・個人検証）。Step 0 完了、次は Step 1
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 1**（開発・個人検証）。Step 1 完了、次は Step 2
+
+## 主なファイル
+- `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）
+- `src/data/scenarios/*.json`：シナリオ本体（置くだけで自動登録。ファイル名＝`id`）／`src/data/loadScenarios.ts`：読み込みと検証
+- `src/domain/scenarioPlayer.ts`：再生の状態遷移（純粋な reducer）と、勝敗・解説文などのセレクター
+- `src/hooks/useScenarioPlayer.ts`：タイマーだけを持つ薄いフック
+- `src/components/preview/`：Step 1 の動作確認画面（Step 3 で本番の画面に置き換える）
 
 ## コマンド
 ```bash
@@ -27,6 +34,7 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - シナリオは `src/data/scenarios/<id>.json` に置き、型の付いていない値として読み込んで Zod で検証する。正解パーツをコードに書き込まない（ADR-003）。
 - 防御パーツの `tooltip` に答えのヒントを書かない。理由は `feedback` に書く（要件定義書 3.5）。
 - ステップ再生の状態遷移は純粋な reducer に置き、`useScenarioPlayer` はタイマーだけを持つ（ADR-004）。
+- 勝敗・解説文・ボタンの活性は状態に保存せず、セレクターで計算する。結果パネルは検証の再生の終わりに出す（ADR-007）。
 - 文字・線・輪郭には濃い色、塗りにはパレットの色を使う。ライトモードのみ（ADR-005）。
 - `dangerouslySetInnerHTML` は使わない。
 - コードを変えたら、要件定義書・ADR・README の進み具合を同じ変更で更新する。

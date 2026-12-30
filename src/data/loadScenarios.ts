@@ -1,0 +1,87 @@
+import { parseScenario, type Scenario, type ScenarioIssue } from '../schemas/scenario.ts';
+import { logger } from '../utils/logger.ts';
+
+/**
+ * 同梱シナリオ JSON の読み込みと検証
+ *
+ * 設計意図:
+ * - `src/data/scenarios/*.json` を自動で集めるため、シナリオ追加時にコードの登録作業を不要にする（要件定義書 5）
+ * - JSON は型の付いていない値（unknown）として受け取り、必ず Zod で検証する（ADR-003）
+ * - 1本が壊れていても他のシナリオは使えるよう、シナリオごとに成功・失敗を分けて返す
+ */
+
+export interface ScenarioLoadError {
+  /** 問題のあったファイル名（例：phishing-mfa.json） */
+  file: string;
+  issues: ScenarioIssue[];
+}
+
+export interface ScenarioLoadResult {
+  scenarios: Scenario[];
+  errors: ScenarioLoadError[];
+}
+
+/** パス（例：./scenarios/phishing-mfa.json）からファイル名を取り出す */
+function toFileName(path: string): string {
+  return path.split('/').pop() ?? path;
+}
+
+/**
+ * ファイルパス → JSON の中身 の対応を検証する（テストから任意のデータを渡せるよう、読み込み元と分離している）
+ *
+ * 追加の検証:
+ * - ファイル名（拡張子なし）と `id` が一致すること。どのファイルを直せばよいかを id から辿れるようにするため
+ * - 複数ファイルで `id` が重複しないこと。進捗保存のキーが衝突するため
+ */
+export function validateScenarioModules(modules: Readonly<Record<string, unknown>>): ScenarioLoadResult {
+  const scenarios: Scenario[] = [];
+  const errors: ScenarioLoadError[] = [];
+  const seenIds = new Set<string>();
+
+  for (const path of Object.keys(modules).sort()) {
+    const file = toFileName(path);
+    const result = parseScenario(modules[path]);
+
+    if (!result.ok) {
+      errors.push({ file, issues: result.issues });
+      continue;
+    }
+
+    const expectedId = file.replace(/\.json$/, '');
+    if (result.scenario.id !== expectedId) {
+      errors.push({
+        file,
+        issues: [{ path: 'id', message: `id「${result.scenario.id}」がファイル名「${expectedId}」と一致しません` }],
+      });
+      continue;
+    }
+
+    if (seenIds.has(result.scenario.id)) {
+      errors.push({ file, issues: [{ path: 'id', message: `id「${result.scenario.id}」が他のシナリオと重複しています` }] });
+      continue;
+    }
+
+    seenIds.add(result.scenario.id);
+    scenarios.push(result.scenario);
+  }
+
+  for (const error of errors) {
+    logger.error('ScenarioLoader', 'シナリオ JSON の検証に失敗しました', {
+      file: error.file,
+      issues: error.issues.map((issue) => `${issue.path}: ${issue.message}`),
+    });
+  }
+
+  return { scenarios, errors };
+}
+
+/** Vite がビルド時に JSON を同梱する。値は検証前なので unknown として扱う */
+const bundledScenarioModules: Record<string, unknown> = import.meta.glob('./scenarios/*.json', {
+  eager: true,
+  import: 'default',
+});
+
+/** アプリに同梱された全シナリオを検証して返す */
+export function loadBundledScenarios(): ScenarioLoadResult {
+  return validateScenarioModules(bundledScenarioModules);
+}
