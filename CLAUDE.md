@@ -10,14 +10,15 @@
 ## 技術スタック・開発フェーズ
 - React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
 - テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
-- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 1**（開発・個人検証）。Step 1 完了、次は Step 2
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 1**（開発・個人検証）。Step 2 完了、次は Step 3
 
 ## 主なファイル
 - `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）
 - `src/data/scenarios/*.json`：シナリオ本体（置くだけで自動登録。ファイル名＝`id`）／`src/data/loadScenarios.ts`：読み込みと検証
 - `src/domain/scenarioPlayer.ts`：再生の状態遷移（純粋な reducer）と、勝敗・解説文などのセレクター
 - `src/hooks/useScenarioPlayer.ts`：タイマーだけを持つ薄いフック
-- `src/components/preview/`：Step 1 の動作確認画面（Step 3 で本番の画面に置き換える）
+- `src/components/icons/`：SVG イラスト。`IconFrame.tsx`（共通の外枠・状態の目印）、`palette.ts`（使ってよい色）、`registry.ts`（名前→SVG の対応表）
+- `src/components/preview/`：Step 1〜2 の動作確認画面とイラスト見本（Step 3 で本番の画面に置き換える）
 
 ## コマンド
 ```bash
@@ -36,5 +37,6 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - ステップ再生の状態遷移は純粋な reducer に置き、`useScenarioPlayer` はタイマーだけを持つ（ADR-004）。
 - 勝敗・解説文・ボタンの活性は状態に保存せず、セレクターで計算する。結果パネルは検証の再生の終わりに出す（ADR-007）。
 - 文字・線・輪郭には濃い色、塗りにはパレットの色を使う。ライトモードのみ（ADR-005）。
+- SVG は `IconFrame` で包み、色は `PALETTE` からだけ取る。線幅は 2.5〜3。規格違反は `tests/components/icons.test.tsx` が検出する（ADR-008）。ロゴの形を変えたら `public/favicon.svg` も直す。
 - `dangerouslySetInnerHTML` は使わない。
 - コードを変えたら、要件定義書・ADR・README の進み具合を同じ変更で更新する。

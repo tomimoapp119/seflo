@@ -1,3 +1,4 @@
+import { IconGallery } from './components/preview/IconGallery.tsx';
 import { ScenarioPlayerPreview } from './components/preview/ScenarioPlayerPreview.tsx';
 import { loadBundledScenarios, type ScenarioLoadResult } from './data/loadScenarios.ts';
 
@@ -29,6 +30,8 @@ export function App({ loadResult = bundledScenarios }: { loadResult?: ScenarioLo
           シナリオを読み込めませんでした。ページを再読み込みしても直らない場合は、開発者へお知らせください。
         </p>
       )}
+
+      <IconGallery />
     </main>
   );
 }

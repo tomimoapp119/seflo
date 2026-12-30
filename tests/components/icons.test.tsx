@@ -1,0 +1,163 @@
+import { render, screen } from '@testing-library/react';
+import type { ComponentType, ReactElement } from 'react';
+import { describe, expect, it } from 'vitest';
+import faviconSvg from '../../public/favicon.svg?raw';
+import { AttackerIcon } from '../../src/components/icons/AttackerIcon.tsx';
+import { EmployeePcIcon } from '../../src/components/icons/EmployeePcIcon.tsx';
+import { FakeMailAsset } from '../../src/components/icons/FakeMailAsset.tsx';
+import { MfaShieldIcon } from '../../src/components/icons/MfaShieldIcon.tsx';
+import { PasswordRefreshIcon } from '../../src/components/icons/PasswordRefreshIcon.tsx';
+import {
+  LOGO_FLOW_MAIN_PATH,
+  LOGO_FLOW_SUB_PATH,
+  LOGO_SHIELD_PATH,
+  SefloLogo,
+} from '../../src/components/icons/SefloLogo.tsx';
+import { StolenPasswordAsset } from '../../src/components/icons/StolenPasswordAsset.tsx';
+import { VaultServerIcon } from '../../src/components/icons/VaultServerIcon.tsx';
+import { PALETTE_COLORS } from '../../src/components/icons/palette.ts';
+import { ASSET_ICONS, DEFENSE_ICON_COMPONENTS, NODE_ICONS } from '../../src/components/icons/registry.ts';
+import { ICON_STATUSES, type StatusIconProps } from '../../src/components/icons/types.ts';
+import { ASSET_TYPES, DEFENSE_ICONS, NODE_TYPES } from '../../src/schemas/scenario.ts';
+
+/**
+ * SVG イラストのテスト（要件定義書 4.2 の統一ルールを自動で守る）
+ *
+ * 観点: viewBox / 線幅 2.5〜3 / 端点・角の丸み / パレット外の色を使わない / 状態の目印 /
+ *       読み上げ（既定は装飾扱い） / 対応表の漏れ / ファビコンとロゴの一致
+ */
+
+const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
+  ['AttackerIcon', AttackerIcon],
+  ['EmployeePcIcon', EmployeePcIcon],
+  ['VaultServerIcon', VaultServerIcon],
+  ['FakeMailAsset', FakeMailAsset],
+  ['StolenPasswordAsset', StolenPasswordAsset],
+  ['MfaShieldIcon', MfaShieldIcon],
+  ['PasswordRefreshIcon', PasswordRefreshIcon],
+];
+
+function renderSvg(element: ReactElement): SVGSVGElement {
+  const { container } = render(element);
+  const svg = container.querySelector('svg');
+  if (!svg) throw new Error('svg 要素が描画されていません');
+  return svg;
+}
+
+/** svg とその子孫で指定属性を持つ要素の値を集める */
+function collectAttribute(svg: SVGSVGElement, name: string): string[] {
+  return [svg, ...svg.querySelectorAll(`[${name}]`)].flatMap((element) => {
+    const value = element.getAttribute(name);
+    return value === null ? [] : [value];
+  });
+}
+
+/** 線の規格（線幅・丸み）とパレットを検査する */
+function expectDesignRules(svg: SVGSVGElement) {
+  expect(svg.getAttribute('stroke-linecap')).toBe('round');
+  expect(svg.getAttribute('stroke-linejoin')).toBe('round');
+
+  for (const width of collectAttribute(svg, 'stroke-width').map(Number)) {
+    expect(width).toBeGreaterThanOrEqual(2.5);
+    expect(width).toBeLessThanOrEqual(3);
+  }
+
+  const colors = [...collectAttribute(svg, 'fill'), ...collectAttribute(svg, 'stroke')].filter((value) => value !== 'none');
+  for (const color of colors) {
+    expect(PALETTE_COLORS.has(color), `パレット外の色：${color}`).toBe(true);
+  }
+}
+
+describe.each(STATUS_ICONS)('%s', (_name, Icon) => {
+  it.each(ICON_STATUSES)('状態 %s で統一ルールを守る', (status) => {
+    const svg = renderSvg(<Icon status={status} />);
+    expect(svg.getAttribute('viewBox')).toBe('0 0 120 120');
+    expect(svg.getAttribute('data-status')).toBe(status);
+    expectDesignRules(svg);
+  });
+
+  it('状態の目印を出し分ける（危険＝ギザギザ、防御＝盾、通常＝なし）', () => {
+    expect(renderSvg(<Icon status="normal" />).querySelector('[data-badge]')).toBeNull();
+    expect(renderSvg(<Icon status="danger" />).querySelector('[data-badge="danger"]')).not.toBeNull();
+    expect(renderSvg(<Icon status="protected" />).querySelector('[data-badge="protected"]')).not.toBeNull();
+  });
+
+  it('3つの状態で描画が異なる', () => {
+    const markups = ICON_STATUSES.map((status) => renderSvg(<Icon status={status} />).innerHTML);
+    expect(new Set(markups).size).toBe(3);
+  });
+
+  it('status を省略すると normal になる', () => {
+    expect(renderSvg(<Icon />).getAttribute('data-status')).toBe('normal');
+  });
+
+  it('既定では装飾扱い（読み上げ対象外・フォーカス不可）', () => {
+    const svg = renderSvg(<Icon />);
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.getAttribute('focusable')).toBe('false');
+  });
+
+  it('title を渡すと名前付きの画像になる', () => {
+    render(<Icon title="テスト用の名前" />);
+    expect(screen.getByRole('img', { name: 'テスト用の名前' })).toBeInTheDocument();
+  });
+
+  it('className を受け取る', () => {
+    expect(renderSvg(<Icon className="h-16 w-16" />).getAttribute('class')).toBe('h-16 w-16');
+  });
+});
+
+describe('ノードの表情', () => {
+  it.each([
+    ['AttackerIcon', AttackerIcon],
+    ['EmployeePcIcon', EmployeePcIcon],
+  ] as const)('%s は状態ごとに表情が変わる', (_name, Icon) => {
+    for (const status of ICON_STATUSES) {
+      expect(renderSvg(<Icon status={status} />).querySelector(`[data-face="${status}"]`)).not.toBeNull();
+    }
+  });
+
+  it('社内サーバーは危険のとき金庫が開き、ランプが赤になる', () => {
+    const danger = renderSvg(<VaultServerIcon status="danger" />);
+    expect(danger.querySelector('[data-vault="open"]')).not.toBeNull();
+    expect(danger.querySelector('[data-led="danger"]')).not.toBeNull();
+    expect(renderSvg(<VaultServerIcon status="protected" />).querySelector('[data-vault="closed"]')).not.toBeNull();
+  });
+
+  it('防御パーツは突破されるとひびが入り、作動中は光る', () => {
+    for (const Icon of [MfaShieldIcon, PasswordRefreshIcon]) {
+      expect(renderSvg(<Icon status="danger" />).querySelector('[data-crack]')).not.toBeNull();
+      expect(renderSvg(<Icon status="protected" />).querySelector('[data-glow]')).not.toBeNull();
+      expect(renderSvg(<Icon status="normal" />).querySelector('[data-crack], [data-glow]')).toBeNull();
+    }
+  });
+});
+
+describe('SefloLogo', () => {
+  it('viewBox 0 0 40 40 で統一ルールを守る', () => {
+    const svg = renderSvg(<SefloLogo />);
+    expect(svg.getAttribute('viewBox')).toBe('0 0 40 40');
+    expectDesignRules(svg);
+  });
+
+  it('public/favicon.svg はロゴと同じ図形を使う', () => {
+    for (const path of [LOGO_SHIELD_PATH, LOGO_FLOW_MAIN_PATH, LOGO_FLOW_SUB_PATH]) {
+      expect(faviconSvg).toContain(`d="${path}"`);
+    }
+  });
+});
+
+describe('名前 → SVG の対応表', () => {
+  it.each([
+    ['nodes[].type', NODE_TYPES, NODE_ICONS],
+    ['defenseOptions[].icon', DEFENSE_ICONS, DEFENSE_ICON_COMPONENTS],
+    ['steps[].asset', ASSET_TYPES, ASSET_ICONS],
+  ] as const)('%s のすべての値に SVG がある（余分な値もない）', (_field, values, registry) => {
+    expect(Object.keys(registry).sort()).toEqual([...values].sort());
+    for (const value of values) {
+      const Icon = (registry as Record<string, ComponentType<StatusIconProps>>)[value];
+      expect(Icon).toBeDefined();
+      if (Icon) expect(renderSvg(<Icon />)).toBeInstanceOf(SVGSVGElement);
+    }
+  });
+});

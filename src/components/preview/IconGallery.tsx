@@ -1,0 +1,78 @@
+import type { ComponentType } from 'react';
+import { AttackerIcon } from '../icons/AttackerIcon.tsx';
+import { EmployeePcIcon } from '../icons/EmployeePcIcon.tsx';
+import { FakeMailAsset } from '../icons/FakeMailAsset.tsx';
+import { MfaShieldIcon } from '../icons/MfaShieldIcon.tsx';
+import { PasswordRefreshIcon } from '../icons/PasswordRefreshIcon.tsx';
+import { SefloLogo } from '../icons/SefloLogo.tsx';
+import { StolenPasswordAsset } from '../icons/StolenPasswordAsset.tsx';
+import { VaultServerIcon } from '../icons/VaultServerIcon.tsx';
+import { ICON_STATUSES, type IconStatus, type StatusIconProps } from '../icons/types.ts';
+
+/**
+ * SVG イラストの見本一覧（Step 2 の目視確認用）
+ *
+ * 設計意図:
+ * - 全イラストを3つの状態で並べ、統一感・状態の見分けやすさをブラウザで確認できるようにする
+ * - Step 3 で本番の画面に置き換えるときに、動作確認画面と一緒に外す
+ */
+
+const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIconProps> }[] = [
+  { name: 'AttackerIcon', label: '攻撃者', Icon: AttackerIcon },
+  { name: 'EmployeePcIcon', label: '社員のPC', Icon: EmployeePcIcon },
+  { name: 'VaultServerIcon', label: '社内サーバー', Icon: VaultServerIcon },
+  { name: 'FakeMailAsset', label: '偽メール', Icon: FakeMailAsset },
+  { name: 'StolenPasswordAsset', label: '盗まれた鍵', Icon: StolenPasswordAsset },
+  { name: 'MfaShieldIcon', label: '多要素認証（MFA）', Icon: MfaShieldIcon },
+  { name: 'PasswordRefreshIcon', label: '定期的なパスワード変更', Icon: PasswordRefreshIcon },
+];
+
+const STATUS_LABELS: Record<IconStatus, string> = {
+  normal: '通常',
+  danger: '危険',
+  protected: '防御',
+};
+
+export function IconGallery() {
+  return (
+    <section aria-labelledby="icon-gallery-heading" className="w-full rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm">
+      <h2 id="icon-gallery-heading" className="text-lg font-bold text-slate-900">
+        イラスト見本（Step 2 確認用）
+      </h2>
+      <div className="mt-2 flex items-center gap-3 text-sm text-slate-700">
+        <SefloLogo className="h-10 w-10" />
+        <SefloLogo className="h-6 w-6" />
+        <span>ロゴ（40px・24px）</span>
+      </div>
+      <table className="mt-3 w-full border-collapse text-sm">
+        <thead>
+          <tr>
+            <th scope="col" className="p-1 text-left text-slate-700">
+              イラスト
+            </th>
+            {ICON_STATUSES.map((status) => (
+              <th key={status} scope="col" className="p-1 text-slate-700">
+                {STATUS_LABELS[status]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {GALLERY_ITEMS.map(({ name, label, Icon }) => (
+            <tr key={name} className="border-t border-slate-200">
+              <th scope="row" className="p-1 text-left font-medium text-slate-900">
+                {label}
+                <span className="block text-xs font-normal text-slate-700">{name}</span>
+              </th>
+              {ICON_STATUSES.map((status) => (
+                <td key={status} className="p-1">
+                  <Icon status={status} className="mx-auto h-20 w-20" title={`${label}（${STATUS_LABELS[status]}）`} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
