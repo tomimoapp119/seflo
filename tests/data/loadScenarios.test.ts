@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadBundledScenarios, validateScenarioModules } from '../../src/data/loadScenarios.ts';
+import { LOADER_FAILURE_FILE, loadBundledScenarios, validateScenarioModules } from '../../src/data/loadScenarios.ts';
 import { createPhishingInput, createPhishingInputWith } from '../fixtures/scenarioFixtures.ts';
 
 /**
@@ -57,5 +57,22 @@ describe('validateScenarioModules', () => {
 
   it('シナリオが0件でも例外を投げない', () => {
     expect(validateScenarioModules({})).toEqual({ scenarios: [], errors: [] });
+  });
+});
+
+describe('loadBundledScenarios（想定外の例外）', () => {
+  it('読み込み処理で例外が起きても投げず、検証エラーとして返す（白い画面にしない）', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const modules = {
+      get './scenarios/broken.json'(): unknown {
+        throw new TypeError('読み込めません');
+      },
+    };
+    const result = loadBundledScenarios(modules);
+    expect(result.scenarios).toEqual([]);
+    expect(result.errors).toEqual([
+      { file: LOADER_FAILURE_FILE, issues: [{ path: '-', message: '想定外のエラー（TypeError）' }] },
+    ]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('[Seflo:ScenarioLoader]'), expect.anything());
   });
 });

@@ -19,6 +19,17 @@ export const TEXT_LIMITS = {
   tooltip: 100,
   caption: 60,
   feedback: 200,
+  /** 番号付きの説明（手口のふりかえり・防げた理由の関門と理由）の見出しと説明 */
+  pointLabel: 16,
+  pointText: 100,
+  /** 手口のふりかえり（lure）：偽メールの見本の各欄 */
+  mailSubject: 40,
+  mailBody: 120,
+  mailLinkLabel: 16,
+  mailAddress: 60,
+  mailUrl: 80,
+  /** 防げた理由の説明（defenseOptions[].explainer）：気を付けること */
+  explainerCaution: 100,
 } as const;
 
 /** 件数の上限（スマホ縦並びでの表示量と、不正に巨大なデータの読み込みを抑えるため） */
@@ -27,6 +38,11 @@ export const COUNT_LIMITS = {
   defenseOptions: { min: 2, max: 5 },
   defenseSlots: { min: 1, max: 3 },
   steps: { min: 1, max: 20 },
+  /** 手口の説明。スマホでもパネルが長くなりすぎないよう 4 件までにする */
+  lurePoints: { min: 1, max: 4 },
+  /** 防げた理由の説明。関門は最後の1つで止まる形にし、理由と同じく 4 件までにする */
+  explainerGates: { min: 1, max: 4 },
+  explainerPoints: { min: 1, max: 4 },
 } as const;
 
 /**
@@ -40,8 +56,14 @@ export const NODE_TYPES = ['attacker', 'user_pc', 'vault_server'] as const;
 export const DEFENSE_ICONS = ['shield_phone', 'key_refresh'] as const;
 export const ASSET_TYPES = ['fake_mail', 'stolen_password'] as const;
 
-/** ID は小文字英数字と区切り（- _）のみ。表示に使わず参照にだけ使うため、揺れを許さない */
-const idSchema = z
+/** 手口の説明が指せる、偽メールの見本の場所（差出人・件名・本文・リンク先） */
+export const LURE_TARGETS = ['sender', 'subject', 'body', 'link'] as const;
+
+/**
+ * ID は小文字英数字と区切り（- _）のみ。表示に使わず参照にだけ使うため、揺れを許さない
+ * 設計意図: 進捗データ（src/data/progressStorage.ts）のシナリオ ID も同じ規則で検証するため公開する
+ */
+export const idSchema = z
   .string()
   .max(40)
   .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/, 'ID は小文字英数字と - _ のみ使えます');
@@ -61,6 +83,29 @@ const nodeSchema = z.strictObject({
   tooltip: textSchema(TEXT_LIMITS.tooltip),
 });
 
+/** 見出しと説明の1組（手口のふりかえりの理由・防げた理由の関門と理由で共通の形） */
+const explanationPointShape = {
+  label: textSchema(TEXT_LIMITS.pointLabel),
+  text: textSchema(TEXT_LIMITS.pointText),
+};
+
+/** 攻撃者がログイン等で通る関門1つ。最後の関門で止まり、それより前は通ってしまうものとして描く */
+const explainerGateSchema = z.strictObject(explanationPointShape);
+
+/**
+ * 防げた理由の説明（検証で防御に成功したときだけ、結果パネルの下に出す）
+ * 設計意図: 誤答のときに出すと答えが分かるため、成功したときだけ出す。そのため防御パーツの名前を書いてよい（ADR-012）
+ */
+const defenseExplainerSchema = z.strictObject({
+  gates: z.array(explainerGateSchema).min(COUNT_LIMITS.explainerGates.min).max(COUNT_LIMITS.explainerGates.max),
+  points: z
+    .array(z.strictObject(explanationPointShape))
+    .min(COUNT_LIMITS.explainerPoints.min)
+    .max(COUNT_LIMITS.explainerPoints.max),
+  /** それでも気を付けること（防御が万能だと誤解させないための注意） */
+  caution: textSchema(TEXT_LIMITS.explainerCaution).optional(),
+});
+
 const defenseOptionSchema = z.strictObject({
   id: idSchema,
   label: textSchema(TEXT_LIMITS.label),
@@ -69,6 +114,8 @@ const defenseOptionSchema = z.strictObject({
   tooltip: textSchema(TEXT_LIMITS.tooltip),
   /** 検証後の結果パネルに出す解説（なぜ防げたか／なぜ防げなかったか） */
   feedback: textSchema(TEXT_LIMITS.feedback),
+  /** 防げた理由の詳しい説明（正解のパーツだけに書ける。省略可） */
+  explainer: defenseExplainerSchema.optional(),
 });
 
 const defenseSlotSchema = z.strictObject({
@@ -101,6 +148,70 @@ const defendableStepSchema = z.strictObject({
 
 const stepSchema = z.union([plainStepSchema, defendableStepSchema]);
 
+/**
+ * 例示用に予約されたドメイン（RFC 2606・RFC 6761）かどうか
+ *
+ * 設計意図:
+ * - 偽メールの見本には、実在する組織のドメイン（なりすましになる）や、誰でも取得できるドメイン
+ *   （読んだ人が打ち込むと、本物の悪意あるサイトにつながりうる）を載せない
+ * - 末尾が .example / .test / .invalid のもの、または example.com / example.net / example.org とそのサブドメインだけを許す。
+ *   「example.com.evil.com」のように先頭だけ本物に見せたアドレスは、末尾で判定するため通らない
+ */
+export function isReservedExampleHost(host: string): boolean {
+  return /(?:^|\.)(?:example|test|invalid)$/.test(host) || /(?:^|\.)example\.(?:com|net|org)$/.test(host);
+}
+
+const RESERVED_DOMAIN_MESSAGE =
+  '例示用のドメイン（example.com・example.net・example.org、または末尾が .example / .test / .invalid）だけを使えます';
+
+/** 偽メールの見本の差出人アドレス。小文字の英数字の形に限り、ドメインは例示用だけを許す */
+const exampleMailAddressSchema = textSchema(TEXT_LIMITS.mailAddress).superRefine((value, ctx) => {
+  const match = /^[a-z0-9._+-]+@([a-z0-9.-]+)$/.exec(value);
+  if (!match) {
+    ctx.addIssue({ code: 'custom', message: 'メールアドレスの形（小文字の英数字）にしてください' });
+  } else if (!isReservedExampleHost(match[1] ?? '')) {
+    ctx.addIssue({ code: 'custom', message: RESERVED_DOMAIN_MESSAGE });
+  }
+});
+
+/**
+ * 偽メールの見本のリンク先。http(s) の形に限り、ドメインは例示用だけを許す
+ * 設計意図: 画面ではリンクにせず文字として出すが、javascript: などの形をデータの段階で拒否しておく
+ */
+const exampleUrlSchema = textSchema(TEXT_LIMITS.mailUrl).superRefine((value, ctx) => {
+  const match = /^https?:\/\/([a-z0-9.-]+)(?:[/?#][\x21-\x7e]*)?$/.exec(value);
+  if (!match) {
+    ctx.addIssue({ code: 'custom', message: 'https:// で始まる、空白を含まないアドレス（小文字の英数字）にしてください' });
+  } else if (!isReservedExampleHost(match[1] ?? '')) {
+    ctx.addIssue({ code: 'custom', message: RESERVED_DOMAIN_MESSAGE });
+  }
+});
+
+/** 攻撃者が送ってくる偽メールの見本（手口のふりかえりで見せる） */
+const lureMailSchema = z.strictObject({
+  senderName: textSchema(TEXT_LIMITS.label),
+  senderAddress: exampleMailAddressSchema,
+  subject: textSchema(TEXT_LIMITS.mailSubject),
+  body: textSchema(TEXT_LIMITS.mailBody),
+  linkLabel: textSchema(TEXT_LIMITS.mailLinkLabel),
+  linkUrl: exampleUrlSchema,
+});
+
+/** 引っかかってしまう理由の1つ。target を書くと、見本のその場所に同じ番号の印が付く */
+const lurePointSchema = z.strictObject({
+  target: z.enum(LURE_TARGETS).optional(),
+  ...explanationPointShape,
+});
+
+/**
+ * 手口のふりかえり（攻撃を最後まで見た後に「なぜ引っかかってしまうのか」として出す）
+ * 設計意図: 攻撃の仕組みだけを書き、どの防御パーツが効くかは書かない（防御配置の答えのヒントにしないため）
+ */
+const lureSchema = z.strictObject({
+  mail: lureMailSchema.optional(),
+  points: z.array(lurePointSchema).min(COUNT_LIMITS.lurePoints.min).max(COUNT_LIMITS.lurePoints.max),
+});
+
 /** 同じ値が2回以上出てくる ID を返す（出現順・重複なし） */
 function findDuplicates(ids: readonly string[]): string[] {
   const seen = new Set<string>();
@@ -127,6 +238,7 @@ export const scenarioSchema = z
       .min(COUNT_LIMITS.defenseSlots.min)
       .max(COUNT_LIMITS.defenseSlots.max),
     steps: z.array(stepSchema).min(COUNT_LIMITS.steps.min).max(COUNT_LIMITS.steps.max),
+    lure: lureSchema.optional(),
   })
   .superRefine((scenario, ctx) => {
     // 設計意図: 単体の形が正しいデータに対してだけ、ID の参照関係を検証する（要件定義書 3.5 の相互チェック）
@@ -189,6 +301,25 @@ export const scenarioSchema = z
       }
     });
 
+    // 正解ではないパーツの説明は、成功したときにしか出さないため表示されない（書き間違いとして知らせる）
+    scenario.defenseOptions.forEach((option, index) => {
+      if (option.explainer !== undefined && !correctDefenseIds.has(option.id)) {
+        addIssue(
+          ['defenseOptions', index, 'explainer'],
+          `「${option.id}」はどのスロットの正解でもないため、explainer は表示されません（正解のパーツに書いてください）`,
+        );
+      }
+    });
+
+    // 見本が無いのに場所を指すと、印を付ける先が無い
+    if (scenario.lure && !scenario.lure.mail) {
+      scenario.lure.points.forEach((point, index) => {
+        if (point.target !== undefined) {
+          addIssue(['lure', 'points', index, 'target'], '偽メールの見本（lure.mail）が無いため、target は指定できません');
+        }
+      });
+    }
+
     scenario.defenseSlots.forEach((slot, index) => {
       if (defenseIds.has(slot.correctDefenseId) && !usedBlockedBy.has(slot.correctDefenseId)) {
         addIssue(
@@ -208,6 +339,11 @@ export type DefendableStep = Extract<ScenarioStep, { blockedBy: string }>;
 export type NodeType = (typeof NODE_TYPES)[number];
 export type DefenseIcon = (typeof DEFENSE_ICONS)[number];
 export type AssetType = (typeof ASSET_TYPES)[number];
+export type DefenseExplainer = NonNullable<DefenseOption['explainer']>;
+export type ScenarioLure = NonNullable<Scenario['lure']>;
+export type LureMail = NonNullable<ScenarioLure['mail']>;
+export type LurePoint = ScenarioLure['points'][number];
+export type LureTarget = (typeof LURE_TARGETS)[number];
 
 /** 防御で止まりうるステップかどうか（ステップの2つの形を見分ける） */
 export function isDefendableStep(step: ScenarioStep): step is DefendableStep {

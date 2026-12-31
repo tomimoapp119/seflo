@@ -1,5 +1,5 @@
 import { getStepOutcomeAt, type PlayerState } from '../../domain/scenarioPlayer.ts';
-import { isDefendableStep, type Scenario } from '../../schemas/scenario.ts';
+import { isDefendableStep, type Scenario, type ScenarioStep } from '../../schemas/scenario.ts';
 import type { IconStatus } from '../icons/types.ts';
 
 /**
@@ -36,6 +36,17 @@ export interface StageStatuses {
   readonly asset: IconStatus;
 }
 
+/** 攻撃者のノードの ID */
+function getAttackerIds(scenario: Scenario): ReadonlySet<string> {
+  return new Set(scenario.nodes.filter((node) => node.type === 'attacker').map((node) => node.id));
+}
+
+/** そのステップを守るスロット（正解の防御パーツがそのステップの blockedBy と一致するスロット） */
+function getGuardingSlotIds(scenario: Scenario, step: ScenarioStep): string[] {
+  if (!isDefendableStep(step)) return [];
+  return scenario.defenseSlots.filter((slot) => slot.correctDefenseId === step.blockedBy).map((slot) => slot.id);
+}
+
 export function getStageStatuses(scenario: Scenario, state: PlayerState, progress: StepProgress): StageStatuses {
   const nodes: Record<string, IconStatus> = Object.fromEntries(scenario.nodes.map((node) => [node.id, 'normal']));
   const slots: Record<string, IconStatus> = Object.fromEntries(scenario.defenseSlots.map((slot) => [slot.id, 'normal']));
@@ -43,7 +54,7 @@ export function getStageStatuses(scenario: Scenario, state: PlayerState, progres
     return { nodes, slots, asset: 'normal' };
   }
 
-  const attackerIds = new Set(scenario.nodes.filter((node) => node.type === 'attacker').map((node) => node.id));
+  const attackerIds = getAttackerIds(scenario);
   const setAttackers = (status: IconStatus) => {
     for (const id of attackerIds) nodes[id] = status;
   };
@@ -55,9 +66,7 @@ export function getStageStatuses(scenario: Scenario, state: PlayerState, progres
     const outcome = getStepOutcomeAt(scenario, state, index);
     if (!step || !outcome) break;
 
-    const guardingSlotIds = isDefendableStep(step)
-      ? scenario.defenseSlots.filter((slot) => slot.correctDefenseId === step.blockedBy).map((slot) => slot.id)
-      : [];
+    const guardingSlotIds = getGuardingSlotIds(scenario, step);
 
     if (outcome === 'blocked') {
       nodes[step.to] = 'protected';
@@ -76,4 +85,64 @@ export function getStageStatuses(scenario: Scenario, state: PlayerState, progres
 
   const isBlockedNow = progress === 'arrived' && getStepOutcomeAt(scenario, state, state.stepIndex) === 'blocked';
   return { nodes, slots, asset: isBlockedNow ? 'protected' : 'normal' };
+}
+
+/**
+ * アセットが着いた瞬間に1回だけ出す演出（衝撃波・弾み・揺れ）
+ *
+ * 設計意図:
+ * - 解説文を読まなくても「どこで・何が起きたか」が分かるよう、状態が切り替わる場所に動きを付ける（要件定義書 6）
+ * - 出す場所は、イラストの状態の規則（getStageStatuses）と同じ考え方で決める。正解パーツは書き込まず、
+ *   再生ロジックの結果（getStepOutcomeAt）とシナリオの blockedBy・correctDefenseId だけから決める（ADR-003）
+ * - 線の種類も攻撃と防御で分ける（防御＝実線の輪、被害＝破線の輪）。色だけに頼らないため（要件定義書 4.3）
+ * - 演出を返すときは、輪（rings）を必ず1つ以上含める。結果パネルは輪が消えた合図を待って出すため、
+ *   輪のない演出を返すと結果パネルが出なくなる
+ *
+ * 規則（表示中のステップ・アセットが着いた後だけ）:
+ * - ブロック：そのステップを守るスロットから緑の衝撃波（実線の輪）を出し、スロットを弾ませる
+ * - それ以外：到着先が攻撃者でなければ、到着先（被害を受けたノード）を揺らし、赤い警告の輪（破線）を出す。
+ *   到着先が攻撃者（盗んだ情報が攻撃者へ届く）の場合は出さない。被害を受けた側はすでに前のステップで被害の状態のため
+ * - すり抜け：上に加えて、突破されたスロットも揺らす。到着先が攻撃者で警告の輪が無い場合は、スロットに警告の輪を出す
+ */
+export interface ImpactRingTarget {
+  readonly kind: 'blocked' | 'damaged';
+  readonly target: { readonly type: 'node' | 'slot'; readonly id: string };
+}
+
+export interface StepImpact {
+  /** 揺らすノード */
+  readonly shakenNodeIds: readonly string[];
+  /** 弾むスロット（ブロックした） */
+  readonly bouncedSlotIds: readonly string[];
+  /** 揺らすスロット（すり抜けられた） */
+  readonly shakenSlotIds: readonly string[];
+  /** 広がって消える輪（1つ以上） */
+  readonly rings: readonly ImpactRingTarget[];
+}
+
+export function getStepImpact(scenario: Scenario, state: PlayerState, progress: StepProgress): StepImpact | null {
+  if (progress !== 'arrived') return null;
+  const step = scenario.steps[state.stepIndex];
+  const outcome = getStepOutcomeAt(scenario, state, state.stepIndex);
+  if (!step || !outcome) return null;
+
+  const guardingSlotIds = getGuardingSlotIds(scenario, step);
+  if (outcome === 'blocked') {
+    if (guardingSlotIds.length === 0) return null;
+    return {
+      shakenNodeIds: [],
+      bouncedSlotIds: guardingSlotIds,
+      shakenSlotIds: [],
+      rings: guardingSlotIds.map((id) => ({ kind: 'blocked', target: { type: 'slot', id } })),
+    };
+  }
+
+  const shakenNodeIds = getAttackerIds(scenario).has(step.to) ? [] : [step.to];
+  const shakenSlotIds = outcome === 'bypassed' ? guardingSlotIds : [];
+  const rings: ImpactRingTarget[] =
+    shakenNodeIds.length > 0
+      ? shakenNodeIds.map((id) => ({ kind: 'damaged', target: { type: 'node', id } }))
+      : shakenSlotIds.map((id) => ({ kind: 'damaged', target: { type: 'slot', id } }));
+  if (rings.length === 0) return null;
+  return { shakenNodeIds, bouncedSlotIds: [], shakenSlotIds, rings };
 }

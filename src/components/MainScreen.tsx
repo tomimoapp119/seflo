@@ -1,17 +1,21 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Phase } from '../domain/scenarioPlayer.ts';
 import { REDUCED_MOTION_QUERY, WIDE_SCREEN_QUERY, useMediaQuery } from '../hooks/useMediaQuery.ts';
 import { usePlayerKeyboard } from '../hooks/usePlayerKeyboard.ts';
+import { useProgress } from '../hooks/useProgress.ts';
 import { useScenarioPlayer } from '../hooks/useScenarioPlayer.ts';
 import type { Scenario } from '../schemas/scenario.ts';
 import { ControlBar } from './controls/ControlBar.tsx';
 import { DefensePicker, defenseOptionsId } from './controls/DefensePicker.tsx';
 import { VerifyResultPanel } from './controls/VerifyResultPanel.tsx';
+import { DefenseExplainerPanel } from './explainer/DefenseExplainerPanel.tsx';
 import { AppHeader } from './layout/AppHeader.tsx';
+import { ClearedBadge } from './layout/ClearedBadge.tsx';
 import { PhaseIndicator } from './layout/PhaseIndicator.tsx';
+import { LurePanel } from './lure/LurePanel.tsx';
 import { Stage, type PopupTarget, type StageStep } from './stage/Stage.tsx';
 import { computeStageLayout } from './stage/stageGeometry.ts';
-import { getStageStatuses, type StepProgress } from './stage/stageStatus.ts';
+import { getStageStatuses, getStepImpact, type StepProgress } from './stage/stageStatus.ts';
 
 /**
  * メイン学習画面（ヘッダー・ステージ・防御の選択・結果・コントロールバー）
@@ -20,19 +24,28 @@ import { getStageStatuses, type StepProgress } from './stage/stageStatus.ts';
  * - useScenarioPlayer を呼ぶのはこの画面だけにし、子の部品には表示に必要な値と操作だけを渡す
  * - 再生の状態（フェーズ・ステップ・選択）は reducer が持ち、この画面は「表示のための状態」だけを持つ（ADR-004・ADR-009）
  *   - 再生を始めたか：始める前はアセットを出発点で待たせ、最初の動きを見逃さないようにする
- *   - アセットが着いたか：イラストの状態切り替えと結果パネルの表示を、移動の終わりまで待たせる
+ *   - アセットが着いたか：イラストの状態切り替えと演出（衝撃波・揺れ）を、移動の終わりまで待たせる
+ *   - 演出が終わったか：結果パネルを、着いた瞬間の演出の後に出す（ADR-010）
+ *   - 手口のふりかえりを出したか：攻撃を最後まで見て、演出が終わった後に「なぜ引っかかってしまうのか」を出す（ADR-011）
  *   - 用語ポップアップを開いている対象と、開いたボタン（閉じたときにフォーカスを戻す先）
+ * - クリアの記録（useProgress）は、結果パネルに「防御成功」を出した時点で行う。判定は再生ロジックの
+ *   セレクター（verifyResult）の結果だけを使い、正解パーツを書き込まない（ADR-003）
  * - シナリオを切り替えるときは、呼び出し側で key={scenario.id} を付けて作り直すこと
  */
 
-/** 1ステップの時間のうち、アセットの移動に使う割合（残りは着いた後の様子を見せる時間） */
-const TRAVEL_SHARE = 0.6;
+/**
+ * 1ステップの時間のうち、アセットの移動に使う割合（残りは着いた後の演出と表情の変化を見せる時間）
+ * 基準時間 2.4 秒（等倍）で、移動に約1.3秒、着いた後に約1.1秒。1.5x でも着いた後の時間（約0.7秒）が
+ * 演出（0.6秒）より長くなるようにする（ADR-010）
+ */
+const TRAVEL_SHARE = 0.55;
 
 /** 再生を始める前の解説文 */
 const IDLE_CAPTION = '「再生」を押すと、攻撃の流れが始まります。';
 
 export function MainScreen({ scenario }: { scenario: Scenario }) {
   const { state, derived, actions } = useScenarioPlayer(scenario);
+  const { isCleared, markCleared } = useProgress();
   const isWide = useMediaQuery(WIDE_SCREEN_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const orientation = isWide ? 'horizontal' : 'vertical';
@@ -43,20 +56,29 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
   const [hasStarted, setHasStarted] = useState(false);
   if (!hasStarted && state !== initialState) setHasStarted(true);
 
-  // アセットが着いたか。ステップ・フェーズ・やり直しのたびに「未着」へ戻す（描画中に前の値を捨てる React の定石）
+  // アセットが着いたか・着いた瞬間の演出が終わったか。ステップ・フェーズ・やり直しのたびに「未着」へ戻す
+  // （描画中に前の値を捨てる React の定石）
   const stepKey = `${state.runId}:${state.phase}:${state.stepIndex}`;
-  const [arrival, setArrival] = useState({ key: stepKey, arrived: false });
-  if (arrival.key !== stepKey) setArrival({ key: stepKey, arrived: false });
-  const hasArrived = arrival.key === stepKey && arrival.arrived;
+  const [arrival, setArrival] = useState({ key: stepKey, arrived: false, impactEnded: false });
+  if (arrival.key !== stepKey) setArrival({ key: stepKey, arrived: false, impactEnded: false });
+  const isCurrentArrival = arrival.key === stepKey;
+  const hasArrived = isCurrentArrival && arrival.arrived;
   const markArrived = useCallback((key: string) => {
     // 前のステップのアニメーションが遅れて終わっても、今のステップを「着いた」にしない
-    setArrival((previous) => (previous.key === key ? { key, arrived: true } : previous));
+    setArrival((previous) => (previous.key === key && !previous.arrived ? { ...previous, arrived: true } : previous));
+  }, []);
+  const markImpactEnded = useCallback((key: string) => {
+    // 輪が複数あっても、最初の1つが消えた時点で終わったとみなす（同じ長さのため）
+    setArrival((previous) => (previous.key === key && !previous.impactEnded ? { ...previous, impactEnded: true } : previous));
   }, []);
 
   let progress: StepProgress = 'moving';
   if (state.phase === 'defend' || !hasStarted) progress = 'idle';
   else if (hasArrived) progress = 'arrived';
   const statuses = getStageStatuses(scenario, state, progress);
+  const impact = getStepImpact(scenario, state, progress);
+  // 着いた後の様子が落ち着いたか（演出のないステップは着いた時点で落ち着いたとみなす）
+  const hasSettled = hasArrived && (impact === null || (isCurrentArrival && arrival.impactEnded));
 
   const stageStep: StageStep | null = derived.currentStep
     ? { index: state.stepIndex, asset: derived.currentStep.asset, outcome: derived.stepOutcome, key: stepKey }
@@ -96,11 +118,37 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
     verify: actions.startVerify,
   };
 
-  const showResult = derived.verifyResult !== null && hasArrived;
+  // 手口のふりかえり（scenario.lure）。攻撃フェーズの最後のステップの演出が終わった時点で初めて出し、
+  // 以降は攻撃フェーズにいる間ずっと出す（見直すたびに出たり消えたりさせない）。防御配置・検証では出さない
+  const [hasRevealedLure, setHasRevealedLure] = useState(false);
+  const isLureMoment = state.phase === 'attack' && state.stepIndex === scenario.steps.length - 1 && hasSettled;
+  if (!hasRevealedLure && isLureMoment) setHasRevealedLure(true);
+  const showLure = scenario.lure !== undefined && state.phase === 'attack' && hasRevealedLure;
+
+  // 初めて出たときだけ、パネルを画面に入れる。スマホではステージの下に出るため、スクロールしないと気付けない。
+  // 攻撃を見直しに戻ったときは動かさない（ステージが画面の外へ押し出されないように）
+  const lurePanelRef = useRef<HTMLElement>(null);
+  const hasScrolledToLure = useRef(false);
+  useEffect(() => {
+    if (!hasRevealedLure || hasScrolledToLure.current) return;
+    const panel = lurePanelRef.current;
+    if (!panel) return;
+    hasScrolledToLure.current = true;
+    // jsdom など scrollIntoView の無い環境でも止めない
+    if (typeof panel.scrollIntoView === 'function') {
+      panel.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' });
+    }
+  }, [hasRevealedLure, reducedMotion]);
+
+  const showResult = derived.verifyResult !== null && hasSettled;
+  const hasClearedNow = showResult && derived.verifyResult?.outcome === 'protected';
+  useEffect(() => {
+    if (hasClearedNow) markCleared(scenario.id);
+  }, [hasClearedNow, markCleared, scenario.id]);
 
   return (
     <div className="flex min-h-screen flex-col">
-      <AppHeader>
+      <AppHeader badge={isCleared(scenario.id) ? <ClearedBadge /> : null}>
         <PhaseIndicator
           current={state.phase}
           availability={derived.phaseAvailability}
@@ -125,6 +173,8 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
           travelMs={Math.round(derived.stepDurationMs * TRAVEL_SHARE)}
           reducedMotion={reducedMotion}
           onArrive={markArrived}
+          impact={impact}
+          onImpactEnd={markImpactEnded}
           popup={popup}
           popupTrigger={popupTrigger}
           onTogglePopup={togglePopup}
@@ -132,9 +182,17 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
           onPickSlot={focusSlotOptions}
         />
 
+        {showLure && scenario.lure && <LurePanel ref={lurePanelRef} lure={scenario.lure} />}
+
         {showResult && derived.verifyResult && (
           <VerifyResultPanel result={derived.verifyResult} onRetry={actions.retry} onReplayAttack={actions.goToAttack} />
         )}
+
+        {/* 防げた理由の詳しい説明は、結果パネルと同時に出す（成功したときだけ中身がある：ADR-012） */}
+        {showResult &&
+          derived.defenseExplanations.map((explanation) => (
+            <DefenseExplainerPanel key={explanation.option.id} explanation={explanation} />
+          ))}
 
         {state.phase === 'defend' && (
           <DefensePicker

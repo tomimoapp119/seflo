@@ -3,6 +3,7 @@ import type { ComponentType, ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import faviconSvg from '../../public/favicon.svg?raw';
 import { AttackerIcon } from '../../src/components/icons/AttackerIcon.tsx';
+import { ClearedMarkIcon } from '../../src/components/icons/ClearedMarkIcon.tsx';
 import { EmployeePcIcon } from '../../src/components/icons/EmployeePcIcon.tsx';
 import { FakeMailAsset } from '../../src/components/icons/FakeMailAsset.tsx';
 import { MfaShieldIcon } from '../../src/components/icons/MfaShieldIcon.tsx';
@@ -130,6 +131,18 @@ describe('ノードの表情', () => {
       expect(renderSvg(<Icon status="protected" />).querySelector('[data-glow]')).not.toBeNull();
       expect(renderSvg(<Icon status="normal" />).querySelector('[data-crack], [data-glow]')).toBeNull();
     }
+  });
+});
+
+describe('ClearedMarkIcon（クリア済みの目印）', () => {
+  it('viewBox 0 0 40 40 で統一ルールを守る', () => {
+    const svg = renderSvg(<ClearedMarkIcon />);
+    expect(svg.getAttribute('viewBox')).toBe('0 0 40 40');
+    expectDesignRules(svg);
+  });
+
+  it('既定では装飾扱い（意味は隣の文字で伝える）', () => {
+    expect(renderSvg(<ClearedMarkIcon />).getAttribute('aria-hidden')).toBe('true');
   });
 });
 

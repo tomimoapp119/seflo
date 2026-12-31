@@ -3,11 +3,12 @@ import type { Phase, StepOutcome } from '../../domain/scenarioPlayer.ts';
 import type { Scenario } from '../../schemas/scenario.ts';
 import { PALETTE } from '../icons/palette.ts';
 import { DefenseSlot } from './DefenseSlot.tsx';
+import { ImpactRing } from './ImpactRing.tsx';
 import { MovingAsset } from './MovingAsset.tsx';
 import { StageNode } from './StageNode.tsx';
 import { TermPopup } from './TermPopup.tsx';
 import { getAssetMotion, getPopupPlacement, toSvgPathData, type StageLayout } from './stageGeometry.ts';
-import type { StageStatuses, StepProgress } from './stageStatus.ts';
+import type { StageStatuses, StepImpact, StepProgress } from './stageStatus.ts';
 
 /**
  * メインステージ（イラストとアニメーションの領域）
@@ -20,6 +21,8 @@ import type { StageStatuses, StepProgress } from './stageStatus.ts';
  * - 通信線は SVG（viewBox 0 0 100 100 を引き伸ばす）で、ノードと同じ % 座標のまま描く。
  *   線の太さと破線の間隔は vector-effect で画面上の太さに保つ
  * - 攻撃の通信は赤い破線（流れる向きに動く）、防御は実線の枠と緑の目印で描き、色だけに頼らない（要件定義書 4.3）
+ * - アセットが着いた瞬間の演出（衝撃波・揺れ・弾み）は、どこに出すかを stageStatus.ts の getStepImpact が決め、
+ *   ここは輪を描いて、ノード・スロットへ動きを渡すだけにする（ADR-010）
  */
 
 /** 用語ポップアップを開いている対象 */
@@ -45,6 +48,10 @@ interface StageProps {
   travelMs: number;
   reducedMotion: boolean;
   onArrive: (stepKey: string) => void;
+  /** アセットが着いた瞬間の演出（着く前・演出のないステップでは null） */
+  impact: StepImpact | null;
+  /** 演出の輪が消えた（結果パネルを出してよい）ことを知らせる */
+  onImpactEnd: (stepKey: string) => void;
   popup: PopupTarget | null;
   popupTrigger: HTMLElement | null;
   onTogglePopup: (target: PopupTarget, trigger: HTMLElement) => void;
@@ -65,6 +72,8 @@ export function Stage({
   travelMs,
   reducedMotion,
   onArrive,
+  impact,
+  onImpactEnd,
   popup,
   popupTrigger,
   onTogglePopup,
@@ -78,6 +87,10 @@ export function Stage({
   const showSlots = phase !== 'attack';
   const assetMotion = step ? getAssetMotion(scenario, layout, step.index, step.outcome) : null;
   const showTrail = assetMotion !== null && progress !== 'idle';
+  // 演出は表示中のステップに対してだけ出す（step が無ければ出さない）
+  const activeImpact = step ? impact : null;
+  const impactKey = step?.key ?? '';
+  const endImpact = () => onImpactEnd(impactKey);
 
   const popupContent = (() => {
     if (!popup) return null;
@@ -151,6 +164,8 @@ export function Stage({
               point={point}
               size={metrics.nodeSize}
               status={statuses.nodes[node.id] ?? 'normal'}
+              shakeKey={activeImpact?.shakenNodeIds.includes(node.id) ? impactKey : null}
+              reducedMotion={reducedMotion}
               isPopupOpen={isSameTarget(popup, target)}
               popupId={popupId}
               onClick={(trigger) => onTogglePopup(target, trigger)}
@@ -173,6 +188,14 @@ export function Stage({
                 point={slotLayout.point}
                 size={metrics.slotSize}
                 phase={phase}
+                impact={
+                  activeImpact?.bouncedSlotIds.includes(slot.id)
+                    ? 'bounce'
+                    : activeImpact?.shakenSlotIds.includes(slot.id)
+                      ? 'shake'
+                      : null
+                }
+                reducedMotion={reducedMotion}
                 isPopupOpen={isSameTarget(popup, target)}
                 popupId={popupId}
                 onPick={() => onPickSlot(slot.id)}
@@ -193,6 +216,22 @@ export function Stage({
             onArrive={() => onArrive(step.key)}
           />
         )}
+
+        {activeImpact?.rings.map(({ kind, target }) => {
+          // スロットの位置はスロットを出すフェーズ（防御配置・検証）でだけ使う
+          const point = target.type === 'node' ? layout.nodes[target.id] : showSlots ? layout.slots[target.id]?.point : undefined;
+          if (!point) return null;
+          return (
+            <ImpactRing
+              key={`${impactKey}:${target.type}:${target.id}`}
+              kind={kind}
+              point={point}
+              size={target.type === 'node' ? metrics.nodeSize : metrics.slotSize}
+              reducedMotion={reducedMotion}
+              onEnd={endImpact}
+            />
+          );
+        })}
 
         {popupContent && (
           <TermPopup

@@ -1,0 +1,57 @@
+# 00. 構成とコード地図（Seflo）
+
+- **作成日**：2026-12-31 / **最終更新日**：2026-12-31
+- 設計判断の理由は [03 ADR](03_decision_records_adr.md) を参照（最新の ADR から読む）。
+
+## 1. 全体の構成
+
+```text
+[利用者のブラウザ]
+  ├─ 静的ファイル（HTML・JS・CSS・SVG）… 静的ホスティング（Cloudflare Pages 無料枠を想定）から配信
+  ├─ 学習の進捗 … localStorage（seflo_progress_v1）
+  └─ エラーの記録 … コンソールだけ
+外部への通信：なし（サーバー・DB・認証・解析・監視サービスを持たない：ADR-001 / ADR-002）
+```
+
+## 2. アプリ内の層と責務
+
+| 層 | 主なファイル | 責務 | 守ること |
+|---|---|---|---|
+| 入口 | `src/main.tsx` | 例外の捕捉の登録・ErrorBoundary・描画 | 例外は3層で捕捉（ADR-010） |
+| ルート | `src/App.tsx` | シナリオの読み込み結果で、学習画面かエラー画面を出す | — |
+| シナリオデータ | `src/data/scenarios/*.json`・`src/data/loadScenarios.ts` | 同梱 JSON を集めて検証する | 型の付いていない値として受け取り Zod で検証（ADR-003） |
+| スキーマ | `src/schemas/scenario.ts` | シナリオの形・相互チェック・SVG がある値の一覧・見本に使えるドメインの検査（`isReservedExampleHost`） | 値を足したら対応表（`registry.ts`）も足す |
+| 再生ロジック | `src/domain/scenarioPlayer.ts` | フェーズ・ステップの状態遷移（純粋な reducer）、勝敗・解説文・防げた理由を出すパーツのセレクター | タイマーを持たない。勝敗は保存せず計算（ADR-004 / ADR-007） |
+| フック | `src/hooks/useScenarioPlayer.ts`・`useProgress.ts`・`useMediaQuery.ts`・`usePlayerKeyboard.ts` | 自動再生のタイマー、進捗の読み書き、画面幅・動きの設定、キー操作 | `useScenarioPlayer` はタイマーだけ（ADR-004） |
+| 進捗 | `src/data/progressStorage.ts` | `localStorage` の読み書きと検証 | 例外を投げない。保存値をログに出さない（ADR-010） |
+| 画面 | `src/components/MainScreen.tsx` | 学習画面の組み立て。表示だけの状態（再生を始めたか・着いたか・演出が終わったか・ポップアップ） | 再生の状態は reducer に任せる（ADR-009） |
+| ステージ | `src/components/stage/` | 座標の計算（`stageGeometry.ts`）、イラストの状態と演出の規則（`stageStatus.ts`）、描画 | 規則は純粋関数でテストする（ADR-009 / ADR-010） |
+| 操作部品 | `src/components/controls/`・`layout/`・`ui/` | 再生バー・防御パーツの選択・結果パネル・ヘッダー・ボタンの見た目 | 活性はセレクターの結果をそのまま使う |
+| 手口のふりかえり | `src/components/lure/LurePanel.tsx` | 「なぜ引っかかってしまうのか」（偽メールの見本と番号付きの理由） | 中身はシナリオの `lure` だけ。押せる要素を作らない（ADR-011） |
+| 防げた理由 | `src/components/explainer/DefenseExplainerPanel.tsx`・`src/components/ui/NumberBadge.tsx` | 「なぜ〇〇で防げたのか」（攻撃者が通る関門と番号付きの理由・気を付けること） | 出す条件はセレクター `getDefenseExplanations`（成功したときだけ：ADR-012） |
+| イラスト | `src/components/icons/` | SVG（`IconFrame` で包む）、パレット、名前→SVG の対応表 | 色は `PALETTE` だけ。線幅 2.5〜3（ADR-008） |
+| エラー | `src/components/errors/`・`src/utils/errorReporting.ts`・`src/utils/logger.ts` | フォールバック画面、例外の要約と記録、構造化ログ | 外部へ送らない。データ本文を出さない |
+| 開発用 | `src/components/dev/IconGallery.tsx` | イラスト見本（`/#icons`） | 本番ビルドに含めない |
+
+## 3. データの流れ（1回の検証）
+
+```text
+JSON（unknown）─Zod─▶ Scenario ─▶ useScenarioPlayer（reducer＋タイマー）─▶ state
+                                                     │
+state ＋ 着いたか（Motion の onAnimationComplete）─▶ getStageStatuses / getStepImpact ─▶ Stage の描画
+                                                     │ 演出の輪が消えた
+                                                     ▼
+                                 getVerifyResult ─▶ 結果パネル ─(成功)─▶ useProgress.markCleared ─▶ localStorage
+```
+
+## 4. テストの地図（`tests/`）
+
+| テスト | 確かめること |
+|---|---|
+| `schemas/scenario.test.ts`・`data/loadScenarios.test.ts` | シナリオの検証（相互参照・上限）、読み込みの失敗の扱い |
+| `domain/scenarioPlayer.test.ts`・`hooks/useScenarioPlayer.test.tsx` | 再生の状態遷移（境界値・割り込み）、判定、自動再生の時間 |
+| `components/stage/*.test.ts` | 座標（重なり・弾き返しの位置）、イラストの状態と演出の規則 |
+| `components/icons.test.tsx` | SVG の統一ルール（viewBox・線幅・パレット）、ファビコンとロゴの一致 |
+| `data/progressStorage.test.ts`・`hooks/useProgress.test.tsx` | 進捗の検証・破損データ・保存できない環境・別タブとの合流 |
+| `utils/*.test.ts`・`components/errors/*.test.tsx` | ログの切り詰め、例外の捕捉、エラー画面・ErrorBoundary |
+| `app/App.test.tsx` | 画面の通し操作（3フェーズ・ポップアップ・キー操作・横並び／縦並び・動きを減らす・バッジ・エラー画面） |

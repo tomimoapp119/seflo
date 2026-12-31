@@ -1,8 +1,8 @@
 import { MotionConfig } from 'motion/react';
 import { Suspense, lazy, useSyncExternalStore } from 'react';
 import { MainScreen } from './components/MainScreen.tsx';
-import { AppHeader } from './components/layout/AppHeader.tsx';
-import { loadBundledScenarios, type ScenarioLoadResult } from './data/loadScenarios.ts';
+import { ErrorScreen } from './components/errors/ErrorScreen.tsx';
+import { loadBundledScenarios, type ScenarioLoadError, type ScenarioLoadResult } from './data/loadScenarios.ts';
 
 /**
  * アプリのルートコンポーネント
@@ -13,9 +13,17 @@ import { loadBundledScenarios, type ScenarioLoadResult } from './data/loadScenar
  * - テストから任意の読み込み結果を渡せるよう、読み込み結果を props で差し替えられるようにする
  * - MotionConfig reducedMotion="user"：OS で「動きを減らす」が有効なら、拡大・移動などの変形アニメーションを
  *   Motion 側でも止める（アセットの移動は MainScreen が別途フェードに切り替える：要件定義書 4.3）
- * - 検証エラー時の本番のフォールバック画面は Step 4 で作る。ここでは最低限の案内だけを出す
+ * - 表示できるシナリオが無いときは、フォールバックのエラー画面を出す（要件定義書 3.5・6-1 の Error / Empty）。
+ *   一部のシナリオだけが壊れている場合は、使えるシナリオで学習を続けられるようにする（壊れた分はコンソールに記録済み）
  */
 const bundledScenarios = loadBundledScenarios();
+
+/** 検証エラーを「ファイル名：場所：理由」の行にする（開発者へ知らせるときに添えてもらう情報） */
+function toErrorDetails(errors: readonly ScenarioLoadError[]): string[] {
+  return errors.flatMap((error) =>
+    error.issues.length > 0 ? error.issues.map((issue) => `${error.file}：${issue.path}：${issue.message}`) : [error.file],
+  );
+}
 
 /**
  * イラスト見本（開発時だけ `/#icons` で開く）
@@ -52,15 +60,14 @@ export function App({ loadResult = bundledScenarios }: { loadResult?: ScenarioLo
     <MotionConfig reducedMotion="user">
       {scenario ? (
         <MainScreen key={scenario.id} scenario={scenario} />
+      ) : loadResult.errors.length > 0 ? (
+        <ErrorScreen
+          title="シナリオを読み込めませんでした"
+          message="学習用のデータ（シナリオ）に問題があり、画面を表示できません。"
+          details={toErrorDetails(loadResult.errors)}
+        />
       ) : (
-        <div className="min-h-screen">
-          <AppHeader />
-          <main className="mx-auto max-w-5xl p-4">
-            <p role="alert" className="rounded-md border-2 border-red-700 bg-red-50 p-4 text-sm text-slate-900">
-              シナリオを読み込めませんでした。ページを再読み込みしても直らない場合は、開発者へお知らせください。
-            </p>
-          </main>
-        </div>
+        <ErrorScreen title="表示できるシナリオがありません" message="学習用のデータ（シナリオ）が見つかりませんでした。" />
       )}
     </MotionConfig>
   );

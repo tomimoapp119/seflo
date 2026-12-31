@@ -6,9 +6,13 @@
 
 ## 特徴（MVP）
 - **シナリオ**：フィッシング詐欺と多要素認証（MFA）
+- **なぜ引っかかるのかが分かる**：攻撃を見終えたら、偽メールの見本に番号の印を付けて「本物そっくり」「急がせる」「見分けにくいアドレス」などの手口を解説する（[ADR-011](docs/maintenance/03_decision_records_adr.md)）。
+- **なぜ防げるのかが分かる**：防御に成功したら、攻撃者が通る関門（「IDとパスワード」は通ってしまい、「スマホでの承認」で止まる）と、防げる理由・それでも気を付けることを解説する（[ADR-012](docs/maintenance/03_decision_records_adr.md)）。
 - **防御を選んで確かめる**：正しい防御なら攻撃が弾かれ、間違った防御ならすり抜けて侵入される。どちらも「なぜそうなったか」を解説する。
 - **データ駆動**：シナリオは JSON ファイルで定義し、読み込み時に Zod で検証する（[ADR-003](docs/maintenance/03_decision_records_adr.md)）。
 - **PC は横並び・スマホは縦並び**：画面幅 768px を境にレイアウトを自動で切り替える。
+- **解説を読まなくても分かる演出**：攻撃が届いた瞬間・弾かれた瞬間に、警告の輪や衝撃波・揺れで「どこで何が起きたか」を示す。
+- **クリア済みバッジ**：防御に成功したシナリオは、ヘッダーに「クリア済み」と表示する。
 - **外部通信ゼロ・維持費ゼロ**：サーバー・DB・認証・解析・エラー監視サービスを持たない完全静的サイト。進捗（クリア状態）はこのブラウザの `localStorage` だけに保存する（[ADR-001](docs/maintenance/03_decision_records_adr.md)）。
 
 ## 技術スタック
@@ -45,7 +49,11 @@ npm audit --omit=dev --audit-level=high
 - [x] **Step 1**：シナリオのスキーマと検証・ステップ再生ロジック・ユニットテスト（109件）・動作確認画面
 - [x] **Step 2**：統一仕様のフラット SVG イラスト（8点 × 3状態・名前→SVG の対応表・ファビコン。テスト計181件）
 - [x] **Step 3**：メイン学習画面（横並び／縦並びのステージ・通信の弧とアセットの移動・防御配置・正解／誤答の演出・用語ポップアップ・下部の再生バー・キー操作。テスト計274件）
-- [ ] **Step 4**：進捗保存・エラー画面・演出調整・受け入れ基準の確認
+- [x] **Step 4**：進捗保存（クリア済みバッジ）・フォールバックのエラー画面と例外の捕捉・着いた瞬間の演出とテンポの調整・受け入れ基準の確認（テスト計355件。結果は [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md)）
+- [x] **追加**：手口のふりかえり「なぜ引っかかってしまうのか」（偽メールの見本・例示用ドメインの検査・解説文の書き直し：ADR-011）
+- [x] **追加**：防げた理由「なぜ MFA で防げたのか」（関門の図・理由・気を付けること。成功したときだけ：ADR-012。テスト計417件）
+
+次は公開前ゲート（Stage 2）：[DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) の未完了の項目。
 
 各 Step の依頼内容は [seflo_ai.md](seflo_ai.md) にあります（要件定義書と食い違う場合は要件定義書を優先）。
 
@@ -54,7 +62,18 @@ npm audit --omit=dev --audit-level=high
 |---|---|
 | [docs/requirements.md](docs/requirements.md) | 要件定義書（機能・画面・シナリオ JSON・非機能要件・受け入れ基準） |
 | [docs/requirements_11cat.md](docs/requirements_11cat.md) | 11 カテゴリ要件一覧（対象外の項目と理由を含む） |
+| [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) | 公開前チェックリスト（Stage 1〜3）と受け入れ基準の確認記録 |
+| [docs/specs/01_business_and_pricing.md](docs/specs/01_business_and_pricing.md) | 事業・料金（無償・広告なし） |
+| [docs/specs/02_data_model_and_privacy.md](docs/specs/02_data_model_and_privacy.md) | データの置き場所・進捗の保存形式・プライバシー |
+| [docs/specs/03_api_and_ai_prompts.md](docs/specs/03_api_and_ai_prompts.md) | 外部 API・AI（対象外の理由と内部の入力の契約） |
+| [docs/specs/04_ui_ux_and_workflows.md](docs/specs/04_ui_ux_and_workflows.md) | 画面の一覧・学習の流れ・エッジ状態 |
+| [docs/maintenance/00_architecture_and_code_map.md](docs/maintenance/00_architecture_and_code_map.md) | 構成とコード地図・テストの地図 |
+| [docs/maintenance/01_operations_runbook.md](docs/maintenance/01_operations_runbook.md) | 運用手順（変更・シナリオ追加・公開・ロールバック・定期点検） |
+| [docs/maintenance/02_troubleshooting_playbook.md](docs/maintenance/02_troubleshooting_playbook.md) | トラブル対応（画面・開発時・CI） |
 | [docs/maintenance/03_decision_records_adr.md](docs/maintenance/03_decision_records_adr.md) | 設計判断の記録（ADR） |
+| [docs/maintenance/04_audit_and_controls_rcm.md](docs/maintenance/04_audit_and_controls_rcm.md) | 監査統制マトリクス（ITGC / ITAC / LEGAL）と公開前のギャップ |
+| [docs/maintenance/05_cloud_services_manual.md](docs/maintenance/05_cloud_services_manual.md) | 利用するサービスと保守の手引き |
 | [docs/maintenance/06_cost_breakdown_and_unit_economics.md](docs/maintenance/06_cost_breakdown_and_unit_economics.md) | コスト内訳・費用が発生しうる箇所と回避策 |
-
-`docs/specs/`、`docs/maintenance/` の残り（00〜02, 04, 05, 07〜09）と `DEPLOYMENT_CHECKLIST.md` は Step 4 で作成します。
+| [docs/maintenance/07_developer_onboarding.md](docs/maintenance/07_developer_onboarding.md) | 開発者向けの始め方 |
+| [docs/maintenance/08_access_and_handover_checklist.md](docs/maintenance/08_access_and_handover_checklist.md) | 権限と引き継ぎ |
+| [docs/maintenance/09_customer_support_playbook.md](docs/maintenance/09_customer_support_playbook.md) | 問い合わせ対応（返信のひな形） |

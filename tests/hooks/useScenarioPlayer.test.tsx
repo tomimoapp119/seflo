@@ -26,16 +26,16 @@ function renderPlayer() {
 }
 
 describe('useScenarioPlayer：自動再生', () => {
-  it('等倍では2秒ごとに1ステップ進み、最終ステップで止まる', () => {
+  it('等倍では2.4秒ごとに1ステップ進み、最終ステップで止まる', () => {
     const { result } = renderPlayer();
     act(() => result.current.actions.play());
 
-    act(() => vi.advanceTimersByTime(1999));
+    act(() => vi.advanceTimersByTime(2399));
     expect(result.current.state.stepIndex).toBe(0);
     act(() => vi.advanceTimersByTime(1));
     expect(result.current.state.stepIndex).toBe(1);
 
-    act(() => vi.advanceTimersByTime(2000));
+    act(() => vi.advanceTimersByTime(2400));
     expect(result.current.state).toMatchObject({ stepIndex: 2, isPlaying: false });
     expect(result.current.derived.canGoToDefend).toBe(true);
 
@@ -43,14 +43,14 @@ describe('useScenarioPlayer：自動再生', () => {
     expect(result.current.state.stepIndex).toBe(2);
   });
 
-  it('1.5x では約1.3秒ごとに進む', () => {
+  it('1.5x では1.6秒ごとに進む', () => {
     const { result } = renderPlayer();
     act(() => {
       result.current.actions.setSpeed(1.5);
       result.current.actions.play();
     });
-    expect(result.current.derived.stepDurationMs).toBe(1333);
-    act(() => vi.advanceTimersByTime(1333));
+    expect(result.current.derived.stepDurationMs).toBe(1600);
+    act(() => vi.advanceTimersByTime(1600));
     expect(result.current.state.stepIndex).toBe(1);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getStageStatuses } from '../../../src/components/stage/stageStatus.ts';
+import { getStageStatuses, getStepImpact } from '../../../src/components/stage/stageStatus.ts';
 import {
   createInitialPlayerState,
   scenarioPlayerReducer,
@@ -7,13 +7,19 @@ import {
   type PlayerState,
 } from '../../../src/domain/scenarioPlayer.ts';
 import type { Scenario } from '../../../src/schemas/scenario.ts';
-import { multiSlotScenario, phishingScenario } from '../../fixtures/scenarioFixtures.ts';
+import {
+  createPhishingInputWith,
+  multiSlotScenario,
+  phishingScenario,
+  toScenario,
+} from '../../fixtures/scenarioFixtures.ts';
 
 /**
  * イラストの状態の規則のテスト（要件定義書 4.2 改訂の表・ADR-009）
  *
  * 観点: 再生前・防御配置はすべて通常 / 攻撃中は攻撃者が危険 / 到着で被害が出る（移動中はまだ出ない）/
- *       被害は積み重なる / ブロックで守られる・阻止される / すり抜けでスロットが突破される / 複数スロット
+ *       被害は積み重なる / ブロックで守られる・阻止される / すり抜けでスロットが突破される / 複数スロット /
+ *       着いた瞬間の演出（ADR-010：出す場所・輪が必ず1つ以上あること）
  */
 
 const scenario = phishingScenario();
@@ -125,5 +131,84 @@ describe('複数スロット', () => {
     expect(statuses.nodes.pc).toBe('danger');
     expect(statuses.nodes.server).toBe('protected');
     expect(statuses.nodes.attacker).toBe('protected');
+  });
+});
+
+describe('着いた瞬間の演出（getStepImpact）', () => {
+  it('着く前（再生前・移動中）と防御配置フェーズでは出さない', () => {
+    expect(getStepImpact(scenario, createInitialPlayerState(), 'idle')).toBeNull();
+    expect(getStepImpact(scenario, createInitialPlayerState(), 'moving')).toBeNull();
+    expect(getStepImpact(scenario, run(scenario, [NEXT, NEXT, { type: 'goToDefend' }]), 'arrived')).toBeNull();
+  });
+
+  it('偽メールが届くと、社員のPCが揺れて赤い警告の輪が出る', () => {
+    expect(getStepImpact(scenario, createInitialPlayerState(), 'arrived')).toEqual({
+      shakenNodeIds: ['employee'],
+      bouncedSlotIds: [],
+      shakenSlotIds: [],
+      rings: [{ kind: 'damaged', target: { type: 'node', id: 'employee' } }],
+    });
+  });
+
+  it('盗んだパスワードが攻撃者へ届くステップでは出さない（社員はすでに被害の状態）', () => {
+    expect(getStepImpact(scenario, run(scenario, [NEXT]), 'arrived')).toBeNull();
+  });
+
+  it('攻撃フェーズでサーバーに侵入されると、サーバーが揺れる', () => {
+    const impact = getStepImpact(scenario, run(scenario, [NEXT, NEXT]), 'arrived');
+    expect(impact?.shakenNodeIds).toEqual(['server']);
+    expect(impact?.shakenSlotIds).toEqual([]);
+  });
+
+  it('正解：スロットから緑の衝撃波が出て、スロットが弾む（ノードは揺らさない）', () => {
+    expect(getStepImpact(scenario, verifyAt(scenario, { auth_gate: 'mfa' }, 2), 'arrived')).toEqual({
+      shakenNodeIds: [],
+      bouncedSlotIds: ['auth_gate'],
+      shakenSlotIds: [],
+      rings: [{ kind: 'blocked', target: { type: 'slot', id: 'auth_gate' } }],
+    });
+  });
+
+  it('誤答：突破されたスロットと、侵入されたサーバーが揺れる', () => {
+    expect(getStepImpact(scenario, verifyAt(scenario, { auth_gate: 'password_change' }, 2), 'arrived')).toEqual({
+      shakenNodeIds: ['server'],
+      bouncedSlotIds: [],
+      shakenSlotIds: ['auth_gate'],
+      rings: [{ kind: 'damaged', target: { type: 'node', id: 'server' } }],
+    });
+  });
+
+  it('すり抜けた先が攻撃者の場合は、スロットに警告の輪を出す（輪が無いと結果パネルが出なくなるため）', () => {
+    const toAttacker = toScenario(
+      createPhishingInputWith((draft) => {
+        draft.steps[2].from = 'employee';
+        draft.steps[2].to = 'attacker';
+        draft.defenseSlots[0].targetNode = 'attacker';
+      }),
+    );
+    const impact = getStepImpact(toAttacker, verifyAt(toAttacker, { auth_gate: 'password_change' }, 2), 'arrived');
+    expect(impact?.shakenNodeIds).toEqual([]);
+    expect(impact?.rings).toEqual([{ kind: 'damaged', target: { type: 'slot', id: 'auth_gate' } }]);
+  });
+
+  it('複数スロット：すり抜けたステップでは、そのステップを守るスロットだけが揺れる', () => {
+    const multi = multiSlotScenario();
+    const impact = getStepImpact(multi, verifyAt(multi, { gate1: 'backup', gate2: 'backup' }, 1), 'arrived');
+    expect(impact?.shakenSlotIds).toEqual(['gate1']);
+    expect(impact?.shakenNodeIds).toEqual(['pc']);
+  });
+
+  it('演出を返すときは、必ず輪を1つ以上含める', () => {
+    const states = [
+      createInitialPlayerState(),
+      run(scenario, [NEXT]),
+      run(scenario, [NEXT, NEXT]),
+      verifyAt(scenario, { auth_gate: 'mfa' }, 2),
+      verifyAt(scenario, { auth_gate: 'password_change' }, 2),
+    ];
+    for (const state of states) {
+      const impact = getStepImpact(scenario, state, 'arrived');
+      if (impact) expect(impact.rings.length).toBeGreaterThan(0);
+    }
   });
 });

@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/App.tsx';
 import { REDUCED_MOTION_QUERY, WIDE_SCREEN_QUERY } from '../../src/hooks/useMediaQuery.ts';
 import type { ScenarioLoadResult } from '../../src/data/loadScenarios.ts';
+import { PROGRESS_STORAGE_KEY } from '../../src/data/progressStorage.ts';
 import { createPhishingInputWith, toScenario, type ScenarioDraft } from '../fixtures/scenarioFixtures.ts';
 import { mockMediaQueries } from '../helpers/mediaQuery.ts';
 
@@ -10,8 +11,12 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  * メイン学習画面のテスト（要件定義書 6 の受け入れ基準のうち、画面で確かめられるもの）
  *
  * 観点: ヘッダーとフェーズ表示 / 3フェーズの通し操作（正解でブロック・誤答ですり抜けと再挑戦）/ 未配置ガード /
- *       イラストの状態がアセットの到着で切り替わること / 用語ポップアップ（Esc・フォーカスの戻り・プレーンテキスト）/
- *       キー操作（Space・左右・ボタン上では無視）/ 横並び・縦並び / 動きを減らす設定 / 読み込み失敗
+ *       イラストの状態がアセットの到着で切り替わること / 着いた瞬間の演出（衝撃波・揺れ）/
+ *       手口のふりかえり（出すタイミング・防御配置では隠す・画面へ入れるのは初回だけ）/
+ *       防げた理由の説明（成功したときだけ・誤答では出さない）/
+ *       用語ポップアップ（Esc・フォーカスの戻り・プレーンテキスト）/ キー操作（Space・左右・ボタン上では無視）/
+ *       横並び・縦並び / 動きを減らす設定 / クリア済みバッジ（進捗の保存・壊れた保存データ・保存できない環境）/
+ *       読み込み失敗（エラー画面・シナリオが無いとき）
  *
  * 設計意図:
  * - タイマーに頼らず、「進む」ボタンの手動操作で状態を進める（自動再生のタイマーはフックのテストで確かめる）
@@ -87,7 +92,7 @@ describe('攻撃フェーズ', () => {
     render(<App />);
     click('再生');
     expect(screen.getByRole('button', { name: '一時停止' })).toBeInTheDocument();
-    expect(caption()).toHaveTextContent('公式を装った偽メールが社員に届きます。');
+    expect(caption()).toHaveTextContent('「本日中に再設定を」と急がせる、本物そっくりの偽メールが社員に届きます。');
     expect(stage().querySelector('[data-asset="fake_mail"]')).toHaveAttribute('data-motion', 'move');
     expect(nodeButton('攻撃者')).toHaveAttribute('data-status', 'danger');
     await waitFor(() => expect(nodeButton('社員のPC')).toHaveAttribute('data-status', 'danger'));
@@ -124,6 +129,82 @@ describe('攻撃フェーズ', () => {
     click('1.5x');
     expect(screen.getByRole('button', { name: '1.5x' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '1.0x' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe('手口のふりかえり（なぜ引っかかってしまうのか）', () => {
+  const lurePanel = () => screen.queryByRole('region', { name: 'なぜ引っかかってしまうのか' });
+  const findLurePanel = () => screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
+
+  // jsdom には scrollIntoView が無いため、テストの間だけ差し込んで呼ばれ方を確かめる
+  const originalScrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  let scrollIntoView: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true, writable: true });
+  });
+  afterEach(() => {
+    if (originalScrollIntoView) Object.defineProperty(Element.prototype, 'scrollIntoView', originalScrollIntoView);
+    else delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it('攻撃を最後まで見ていないうちは出さない', () => {
+    render(<App />);
+    expect(lurePanel()).toBeNull();
+    click('進む');
+    expect(lurePanel()).toBeNull();
+  });
+
+  it('攻撃を最後まで見て演出が終わると、偽メールの見本と理由を出し、画面に入れる', async () => {
+    render(<App />);
+    click('進む');
+    click('進む');
+    const panel = await findLurePanel();
+    expect(within(panel).getByText('情報システム部')).toBeInTheDocument();
+    expect(within(panel).getByText('https://example.com.account-check.example/reset')).toBeInTheDocument();
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(panel).queryAllByRole('link')).toHaveLength(0);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  it('防御配置では隠し、攻撃フェーズへ戻ると最初から出す（画面は再び動かさない）', async () => {
+    render(<App />);
+    click('進む');
+    click('進む');
+    await findLurePanel();
+    click('防御を配置へ');
+    expect(lurePanel()).toBeNull();
+    click('1. 攻撃を見る');
+    expect(lurePanel()).not.toBeNull();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('動きを減らす設定では、なめらかなスクロールをせずに画面へ入れる', async () => {
+    mockMediaQueries({ [REDUCED_MOTION_QUERY]: true });
+    render(<App />);
+    click('進む');
+    click('進む');
+    await findLurePanel();
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'nearest' });
+  });
+
+  it('検証フェーズでは出さない', async () => {
+    render(<App />);
+    verifyWith(/定期的なパスワード変更/);
+    expect(await screen.findByRole('status')).toHaveTextContent('防御失敗');
+    expect(lurePanel()).toBeNull();
+  });
+
+  it('lure の無いシナリオでは出さない', async () => {
+    renderWith((draft) => {
+      delete draft.lure;
+    });
+    click('進む');
+    click('進む');
+    await waitFor(() => expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger'));
+    expect(lurePanel()).toBeNull();
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
 
@@ -193,12 +274,55 @@ describe('検証：正解（MFA）', () => {
     expect(nodeButton('社員のPC')).toHaveAttribute('data-status', 'danger');
   });
 
+  it('鍵が当たると、スロットから緑の衝撃波（実線の輪）が出て、スロットが弾む', async () => {
+    render(<App />);
+    verifyWith(/多要素認証（MFA）/);
+    await screen.findByRole('status');
+    expect(stage().querySelectorAll('[data-impact="blocked"]')).toHaveLength(1);
+    expect(slotButton().querySelector('[data-impact="bounce"]')).not.toBeNull();
+    expect(stage().querySelector('[data-impact="damaged"]')).toBeNull();
+    expect(stage().querySelector('[data-shake]')).toBeNull();
+  });
+
   it('「攻撃からもう一度見る」で攻撃フェーズの先頭へ戻る', async () => {
     render(<App />);
     verifyWith(/多要素認証（MFA）/);
     fireEvent.click(await screen.findByRole('button', { name: '攻撃からもう一度見る' }));
     expect(screen.getByRole('button', { name: '1. 攻撃を見る' })).toHaveAttribute('aria-current', 'step');
     expect(screen.getByText('ステップ 1 / 3')).toBeInTheDocument();
+  });
+});
+
+describe('防げた理由の説明（なぜ MFA で防げたのか）', () => {
+  const explainerPanel = () => screen.queryByRole('region', { name: 'なぜ多要素認証（MFA）で防げたのか' });
+
+  it('正解で防ぐと、結果パネルと一緒に関門と理由と気を付けることを出す', async () => {
+    render(<App />);
+    verifyWith(/多要素認証/);
+    expect(await screen.findByRole('status')).toHaveTextContent('防御成功');
+    const panel = explainerPanel();
+    expect(panel).not.toBeNull();
+    const gates = within(within(panel as HTMLElement).getByRole('list', { name: '攻撃者が通る関門' })).getAllByRole('listitem');
+    expect(gates.map((gate) => gate.getAttribute('data-gate'))).toEqual(['pass', 'stop']);
+    expect(within(panel as HTMLElement).getByText(/心当たりのない通知は、何度届いても承認しないでください。/)).toBeInTheDocument();
+    // 長い説明を読み上げの通知（結果パネル）に含めない
+    expect(screen.getByRole('status')).not.toContainElement(panel);
+  });
+
+  it('誤答では出さない（答えが分かってしまうため）', async () => {
+    render(<App />);
+    verifyWith(/定期的なパスワード変更/);
+    expect(await screen.findByRole('status')).toHaveTextContent('防御失敗');
+    expect(explainerPanel()).toBeNull();
+    expect(screen.queryByText('ここで止まる')).toBeNull();
+  });
+
+  it('「攻撃からもう一度見る」で攻撃フェーズへ戻ると消える', async () => {
+    render(<App />);
+    verifyWith(/多要素認証/);
+    await screen.findByRole('status');
+    click('攻撃からもう一度見る');
+    expect(explainerPanel()).toBeNull();
   });
 });
 
@@ -214,6 +338,16 @@ describe('検証：誤答（定期的なパスワード変更）', () => {
     expect(result).toHaveTextContent('定期変更だけでは防げません');
     expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger');
     expect(slotButton()).toHaveAttribute('data-status', 'danger');
+  });
+
+  it('すり抜けると、スロットとサーバーが揺れ、サーバーに赤い警告の輪（破線）が出る', async () => {
+    render(<App />);
+    verifyWith(/定期的なパスワード変更/);
+    await screen.findByRole('status');
+    expect(slotButton().querySelector('[data-impact="shake"]')).not.toBeNull();
+    expect(nodeButton('社内サーバー').querySelector('[data-shake="true"]')).not.toBeNull();
+    expect(stage().querySelectorAll('[data-impact="damaged"]')).toHaveLength(1);
+    expect(stage().querySelector('[data-impact="blocked"]')).toBeNull();
   });
 
   it('再挑戦すると防御配置へ戻り、選択が解除される', async () => {
@@ -369,12 +503,107 @@ describe('動きを減らす設定', () => {
     expect(stage().querySelector('[data-asset="fake_mail"]')).toHaveAttribute('data-motion', 'fade');
     await waitFor(() => expect(nodeButton('社員のPC')).toHaveAttribute('data-status', 'danger'));
   });
+
+  it('揺れ・弾みは出さず、輪のフェードと結果パネルは出す', async () => {
+    mockMediaQueries({ [REDUCED_MOTION_QUERY]: true });
+    render(<App />);
+    verifyWith(/定期的なパスワード変更/);
+    expect(await screen.findByRole('status')).toHaveTextContent('防御失敗');
+    expect(stage().querySelector('[data-shake]')).toBeNull();
+    expect(slotButton().querySelector('[data-impact]')).toBeNull();
+    expect(stage().querySelector('[data-impact="damaged"]')).not.toBeNull();
+  });
+});
+
+describe('クリア済みバッジ（進捗の保存）', () => {
+  const badge = () => screen.queryByText('クリア済み');
+
+  it('初めて開いたときは出さない', () => {
+    render(<App />);
+    expect(badge()).not.toBeInTheDocument();
+  });
+
+  it('防御に成功すると出し、このブラウザに保存して、開き直しても出す', async () => {
+    const { unmount } = render(<App />);
+    verifyWith(/多要素認証（MFA）/);
+    // 記録は結果パネルを出した後に行うため、バッジが出るまで待つ
+    expect(await screen.findByText('クリア済み')).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      clearedScenarioIds: ['phishing-mfa'],
+    });
+
+    unmount();
+    render(<App />);
+    expect(badge()).toBeInTheDocument();
+  });
+
+  it('防御に失敗しても記録しない', async () => {
+    render(<App />);
+    verifyWith(/定期的なパスワード変更/);
+    await screen.findByRole('status');
+    expect(badge()).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+  });
+
+  it('一度クリアすれば、その後に失敗してもクリア済みのまま', async () => {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ schemaVersion: 1, clearedScenarioIds: ['phishing-mfa'] }));
+    render(<App />);
+    verifyWith(/定期的なパスワード変更/);
+    await screen.findByRole('status');
+    expect(badge()).toBeInTheDocument();
+  });
+
+  it('保存データが壊れていても、学習画面は動き、バッジは出さない', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, '{壊れたデータ');
+    render(<App />);
+    expect(screen.getByRole('heading', { level: 2, name: 'フィッシング詐欺と多要素認証（MFA）' })).toBeInTheDocument();
+    expect(badge()).not.toBeInTheDocument();
+  });
+
+  it('保存できない環境でも、クリアした画面ではバッジを出す', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('いっぱいです', 'QuotaExceededError');
+    });
+    render(<App />);
+    verifyWith(/多要素認証（MFA）/);
+    expect(await screen.findByText('クリア済み')).toBeInTheDocument();
+  });
 });
 
 describe('読み込み失敗・開発用画面', () => {
-  it('シナリオを1件も読み込めなければ案内を出す', () => {
+  it('シナリオの検証に失敗したら、クラッシュせずにエラー画面と開発者向けの情報を出す', () => {
+    render(
+      <App
+        loadResult={{
+          scenarios: [],
+          errors: [{ file: 'phishing-mfa.json', issues: [{ path: 'steps.2.to', message: '存在しないノードです' }] }],
+        }}
+      />,
+    );
+    const alert = screen.getByRole('alert', { name: 'シナリオを読み込めませんでした' });
+    expect(within(alert).getByRole('button', { name: '再読み込み' })).toBeInTheDocument();
+    expect(within(alert).getByText('phishing-mfa.json：steps.2.to：存在しないノードです')).toBeInTheDocument();
+  });
+
+  it('シナリオが1件も無ければ、その旨を出す', () => {
     render(<App loadResult={{ scenarios: [], errors: [] }} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('シナリオを読み込めませんでした');
+    expect(screen.getByRole('alert', { name: '表示できるシナリオがありません' })).toBeInTheDocument();
+  });
+
+  it('一部のシナリオだけが壊れていても、使えるシナリオで学習を続けられる', () => {
+    render(
+      <App
+        loadResult={{
+          scenarios: [toScenario(createPhishingInputWith(() => {}))],
+          errors: [{ file: 'broken.json', issues: [{ path: 'id', message: '違います' }] }],
+        }}
+      />,
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'フィッシング詐欺と多要素認証（MFA）' })).toBeInTheDocument();
   });
 
   it('開発時は #icons でイラスト見本を開ける', async () => {

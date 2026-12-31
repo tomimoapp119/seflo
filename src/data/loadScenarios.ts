@@ -1,4 +1,5 @@
 import { parseScenario, type Scenario, type ScenarioIssue } from '../schemas/scenario.ts';
+import { describeError, reportError } from '../utils/errorReporting.ts';
 import { logger } from '../utils/logger.ts';
 
 /**
@@ -81,7 +82,28 @@ const bundledScenarioModules: Record<string, unknown> = import.meta.glob('./scen
   import: 'default',
 });
 
-/** アプリに同梱された全シナリオを検証して返す */
-export function loadBundledScenarios(): ScenarioLoadResult {
-  return validateScenarioModules(bundledScenarioModules);
+/** 想定外の例外で読み込みが止まったときに、エラー画面へ出すファイル名の代わりの名前 */
+export const LOADER_FAILURE_FILE = '（読み込み処理）';
+
+/**
+ * アプリに同梱された全シナリオを検証して返す
+ *
+ * 設計意図:
+ * - 例外を投げない。呼び出し側（App.tsx）はモジュールの読み込み時にこれを呼ぶため、ここで例外が出ると
+ *   ErrorBoundary やエラー画面より前に止まり、白い画面になってしまう。想定外の例外は記録し、検証エラーとして返す
+ * - JSON の書式の誤り（カンマ抜け等）は、Vite がビルド時（開発サーバーでは読み込み時）にエラーにするため、
+ *   公開した画面では起きない。ここで扱うのは、書式は正しいが中身がスキーマに合わない場合
+ */
+export function loadBundledScenarios(
+  modules: Readonly<Record<string, unknown>> = bundledScenarioModules,
+): ScenarioLoadResult {
+  try {
+    return validateScenarioModules(modules);
+  } catch (error) {
+    reportError('ScenarioLoader', error);
+    return {
+      scenarios: [],
+      errors: [{ file: LOADER_FAILURE_FILE, issues: [{ path: '-', message: `想定外のエラー（${describeError(error).name}）` }] }],
+    };
+  }
 }

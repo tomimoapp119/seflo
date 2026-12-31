@@ -1,4 +1,10 @@
-import { isDefendableStep, type DefenseOption, type Scenario, type ScenarioStep } from '../schemas/scenario.ts';
+import {
+  isDefendableStep,
+  type DefenseExplainer,
+  type DefenseOption,
+  type Scenario,
+  type ScenarioStep,
+} from '../schemas/scenario.ts';
 
 /**
  * シナリオ再生の状態遷移（純粋関数）
@@ -18,8 +24,8 @@ export const PHASES: readonly Phase[] = ['attack', 'defend', 'verify'];
 export const PLAYBACK_SPEEDS = [0.5, 1, 1.5] as const;
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 
-/** 1ステップの基準時間（等倍）。演出調整（Step 4）で見直してよい */
-export const BASE_STEP_DURATION_MS = 2000;
+/** 1ステップの基準時間（等倍）。Step 4 の演出調整で 2.0 秒から見直した（ADR-010） */
+export const BASE_STEP_DURATION_MS = 2400;
 
 export interface PlayerState {
   readonly phase: Phase;
@@ -213,6 +219,31 @@ export function getVerifyResult(scenario: Scenario, state: PlayerState): VerifyR
     outcome: isStepBlocked(scenario, state, decisiveIndex) ? 'protected' : 'breached',
     selectedOptions,
   };
+}
+
+/** 防げた理由の説明を出す防御パーツ1件 */
+export interface DefenseExplanation {
+  option: DefenseOption;
+  explainer: DefenseExplainer;
+}
+
+/**
+ * 防げた理由の詳しい説明を出すパーツ（検証で防御に成功したときだけ返す。スロット順・重複なし）
+ *
+ * 設計意図:
+ * - 誤答のときに出すと答えが分かるため、成功したときだけ返す（ADR-012）
+ * - 正解のスロットに装着したパーツだけを返す。正解かどうかはシナリオの correctDefenseId だけで決める（ADR-003）
+ */
+export function getDefenseExplanations(scenario: Scenario, state: PlayerState): DefenseExplanation[] {
+  if (getVerifyResult(scenario, state)?.outcome !== 'protected') return [];
+  const explanations: DefenseExplanation[] = [];
+  for (const slot of scenario.defenseSlots) {
+    if (state.selections[slot.id] !== slot.correctDefenseId) continue;
+    const option = scenario.defenseOptions.find((candidate) => candidate.id === slot.correctDefenseId);
+    if (!option?.explainer || explanations.some((entry) => entry.option.id === option.id)) continue;
+    explanations.push({ option, explainer: option.explainer });
+  }
+  return explanations;
 }
 
 // ---------------------------------------------------------------------------

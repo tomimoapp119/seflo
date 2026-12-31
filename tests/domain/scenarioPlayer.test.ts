@@ -6,6 +6,7 @@ import {
   canGoPrev,
   createInitialPlayerState,
   getCaption,
+  getDefenseExplanations,
   getLastPlayableIndex,
   getStepDurationMs,
   getStepOutcome,
@@ -18,13 +19,19 @@ import {
   type PlayerState,
 } from '../../src/domain/scenarioPlayer.ts';
 import type { Scenario } from '../../src/schemas/scenario.ts';
-import { multiSlotScenario, phishingScenario } from '../fixtures/scenarioFixtures.ts';
+import {
+  createMultiSlotInput,
+  createPhishingInputWith,
+  multiSlotScenario,
+  phishingScenario,
+  toScenario,
+} from '../fixtures/scenarioFixtures.ts';
 
 /**
  * ステップ再生 reducer のテスト（要件定義書 3.4 の確定値に対応）
  *
  * 観点: 再生/一時停止 / 自動再生の停止位置 / 境界値 / 割り込み / フェーズ移動の条件 /
- *       防御選択と未配置ガード / 正解・誤答の判定と解説文 / 複数スロット
+ *       防御選択と未配置ガード / 正解・誤答の判定と解説文 / 複数スロット / 防げた理由の説明を出す条件
  */
 
 const scenario = phishingScenario();
@@ -144,15 +151,15 @@ describe('ステップ移動の境界値と割り込み', () => {
 
 describe('再生速度', () => {
   it.each([
-    [0.5, 4000],
-    [1, 2000],
-    [1.5, 1333],
+    [0.5, 4800],
+    [1, 2400],
+    [1.5, 1600],
   ] as const)('%sx の1ステップは %i ミリ秒', (speed, expected) => {
     expect(getStepDurationMs(speed)).toBe(expected);
   });
 
-  it('基準時間は2秒', () => {
-    expect(BASE_STEP_DURATION_MS).toBe(2000);
+  it('基準時間は2.4秒（Step 4 の演出調整で決めた値：ADR-010）', () => {
+    expect(BASE_STEP_DURATION_MS).toBe(2400);
   });
 
   it('速度を変えても再生状態と位置は変わらない', () => {
@@ -314,7 +321,7 @@ describe('検証：誤答（定期的なパスワード変更）', () => {
 
 describe('解説文の切り替え', () => {
   it('通常ステップは caption を出す', () => {
-    expect(getCaption(scenario, createInitialPlayerState())).toBe('公式を装った偽メールが社員に届きます。');
+    expect(getCaption(scenario, createInitialPlayerState())).toBe('「本日中に再設定を」と急がせる、本物そっくりの偽メールが社員に届きます。');
     expect(getStepOutcome(scenario, createInitialPlayerState())).toBe('normal');
   });
 
@@ -362,6 +369,50 @@ describe('複数スロット（Phase 2 を見越した確認）', () => {
     const end = run(multi, [TICK, TICK, TICK, TICK], verifying);
     expect(end).toMatchObject({ stepIndex: 3, isPlaying: false });
     expect(getVerifyResult(multi, end)?.outcome).toBe('breached');
+  });
+});
+
+describe('防げた理由の説明（getDefenseExplanations）', () => {
+  it('正解で防いだら、再生の終わりに MFA の説明を返す', () => {
+    const end = run(scenario, [TICK, TICK], atVerify({ auth_gate: 'mfa' }));
+    const explanations = getDefenseExplanations(scenario, end);
+    expect(explanations.map((entry) => entry.option.id)).toEqual(['mfa']);
+    expect(explanations[0]?.explainer.gates.map((gate) => gate.label)).toEqual(['IDとパスワード', 'スマホでの承認']);
+  });
+
+  it('攻撃フェーズ・検証の途中・誤答では返さない（答えが分かってしまうため）', () => {
+    expect(getDefenseExplanations(scenario, createInitialPlayerState())).toEqual([]);
+    expect(getDefenseExplanations(scenario, run(scenario, [TICK], atVerify({ auth_gate: 'mfa' })))).toEqual([]);
+    const breached = run(scenario, [TICK, TICK], atVerify({ auth_gate: 'password_change' }));
+    expect(getVerifyResult(scenario, breached)?.outcome).toBe('breached');
+    expect(getDefenseExplanations(scenario, breached)).toEqual([]);
+  });
+
+  it('説明の無い正解パーツでは返さない', () => {
+    const plain = toScenario(
+      createPhishingInputWith((draft) => {
+        delete draft.defenseOptions[0].explainer;
+      }),
+    );
+    const end = run(plain, [TICK, TICK], atVerify({ auth_gate: 'mfa' }, plain));
+    expect(getVerifyResult(plain, end)?.outcome).toBe('protected');
+    expect(getDefenseExplanations(plain, end)).toEqual([]);
+  });
+
+  it('複数スロットでは、正解のスロットに装着したパーツだけをスロット順に返す', () => {
+    const input = createMultiSlotInput();
+    const explainerOf = (label: string) => ({ gates: [{ label, text: `${label}で止まる。` }], points: [{ label: '理由', text: '説明。' }] });
+    input.defenseOptions[0].explainer = explainerOf('MFA');
+    input.defenseOptions[1].explainer = explainerOf('バックアップ');
+    const multi = toScenario(input);
+
+    const bothCorrect = run(multi, [TICK, TICK, TICK], atVerify({ gate1: 'mfa', gate2: 'backup' }, multi));
+    expect(getDefenseExplanations(multi, bothCorrect).map((entry) => entry.option.id)).toEqual(['mfa', 'backup']);
+
+    // 勝敗を決める最初の防御（gate1）は正解のため「防いだ」になるが、gate2 の誤ったパーツの説明は出さない
+    const secondWrong = run(multi, [TICK, TICK, TICK], atVerify({ gate1: 'mfa', gate2: 'password_change' }, multi));
+    expect(getVerifyResult(multi, secondWrong)?.outcome).toBe('protected');
+    expect(getDefenseExplanations(multi, secondWrong).map((entry) => entry.option.id)).toEqual(['mfa']);
   });
 });
 

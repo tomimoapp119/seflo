@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEXT_LIMITS, isDefendableStep, parseScenario } from '../../src/schemas/scenario.ts';
+import { TEXT_LIMITS, isDefendableStep, isReservedExampleHost, parseScenario } from '../../src/schemas/scenario.ts';
 import {
   createMultiSlotInput,
   createPhishingInput,
@@ -10,7 +10,9 @@ import {
 /**
  * シナリオ Zod スキーマのテスト
  *
- * 観点: 正常データ / 型・必須・未知キー / 範囲・文字数・件数の境界値 / ID の相互参照 / 正解の二重定義の整合
+ * 観点: 正常データ / 型・必須・未知キー / 範囲・文字数・件数の境界値 / ID の相互参照 / 正解の二重定義の整合 /
+ *       手口のふりかえり（lure：省略・例示用ドメインの検査・見本の無い印・件数と文字数）/
+ *       防げた理由の説明（explainer：省略・正解のパーツだけ・件数と文字数）
  */
 
 /** 検証に失敗し、指定した場所のエラーが含まれることを確かめる */
@@ -305,6 +307,236 @@ describe('parseScenario：正解の二重定義の整合', () => {
         draft.defenseSlots.push({ id: 'gate2', targetNode: 'employee', correctDefenseId: 'password_change' });
       }),
       'defenseSlots.1.correctDefenseId',
+    );
+  });
+});
+
+describe('parseScenario：手口のふりかえり（lure）', () => {
+  it('同梱シナリオの偽メールの見本と、4つの説明を受け入れる', () => {
+    const result = parseScenario(createPhishingInput());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.scenario.lure?.mail?.senderName).toBe('情報システム部');
+    expect(result.scenario.lure?.points.map((point) => point.target)).toEqual(['sender', 'subject', 'link', undefined]);
+  });
+
+  it('lure は省略できる', () => {
+    const input = createPhishingInputWith((draft) => {
+      delete draft.lure;
+    });
+    expect(parseScenario(input).ok).toBe(true);
+  });
+
+  it('見本（mail）を省き、場所を指さない説明だけでも受け入れる', () => {
+    const input = createPhishingInputWith((draft) => {
+      delete draft.lure.mail;
+      draft.lure.points = [{ label: '急がせる', text: '確かめる前に押させます。' }];
+    });
+    expect(parseScenario(input).ok).toBe(true);
+  });
+
+  it('見本が無いのに場所（target）を指す説明を拒否する', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        delete draft.lure.mail;
+      }),
+      'lure.points.0.target',
+    );
+  });
+
+  it.each([
+    ['実在しうるドメイン', 'it-support@evil-corp.com'],
+    ['先頭だけ本物に見せたドメイン', 'it-support@example.com.evil.com'],
+    ['大文字を含む', 'IT-Support@example.com'],
+    ['@ が無い', 'it-support.example.com'],
+  ])('差出人アドレスが%sなら拒否する', (_label, address) => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.lure.mail.senderAddress = address;
+      }),
+      'lure.mail.senderAddress',
+    );
+  });
+
+  it.each([
+    ['実在しうるドメイン', 'https://evil-corp.com/reset'],
+    ['先頭だけ本物に見せたドメイン', 'https://example.com.evil.com/reset'],
+    ['javascript: の形', 'javascript:alert(1)'],
+    ['空白を含む', 'https://example.com/re set'],
+    ['http(s) 以外', 'ftp://example.com/reset'],
+  ])('リンク先が%sなら拒否する', (_label, url) => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.lure.mail.linkUrl = url;
+      }),
+      'lure.mail.linkUrl',
+    );
+  });
+
+  it('例示用ドメインのアドレス・リンク先は受け入れる', () => {
+    const input = createPhishingInputWith((draft) => {
+      draft.lure.mail.senderAddress = 'support@mail.example.net';
+      draft.lure.mail.linkUrl = 'http://login.test/reset?id=1#top';
+    });
+    expect(parseScenario(input).ok).toBe(true);
+  });
+
+  it('説明が0件・5件なら拒否する', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.lure.points = [];
+      }),
+      'lure.points',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.lure.points.push({ label: '5つ目', text: '多すぎる説明。' });
+      }),
+      'lure.points',
+    );
+  });
+
+  it('説明の文字数の上限ちょうどは受け入れ、+1 文字は拒否する', () => {
+    const atLimit = createPhishingInputWith((draft) => {
+      draft.lure.points[0].text = 'あ'.repeat(TEXT_LIMITS.pointText);
+    });
+    expect(parseScenario(atLimit).ok).toBe(true);
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.lure.points[0].text = 'あ'.repeat(TEXT_LIMITS.pointText + 1);
+      }),
+      'lure.points.0.text',
+    );
+  });
+
+  it('用意されていない場所（target）や未知のキーを拒否する', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.lure.points[0].target = 'attachment';
+      }),
+      'lure.points.0.target',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.lure.titel = '書き間違い';
+      }),
+      'lure',
+    );
+  });
+});
+
+describe('isReservedExampleHost：例示用に予約されたドメインか', () => {
+  it.each(['example.com', 'www.example.org', 'mail.example.net', 'account-check.example', 'login.test', 'a.invalid'])(
+    '%s は例示用',
+    (host) => {
+      expect(isReservedExampleHost(host)).toBe(true);
+    },
+  );
+
+  it.each(['evil-corp.com', 'example.com.evil.com', 'myexample.com', 'example.co.jp', 'examp1e.com', 'testing.com'])(
+    '%s は例示用ではない',
+    (host) => {
+      expect(isReservedExampleHost(host)).toBe(false);
+    },
+  );
+});
+
+describe('parseScenario：防げた理由の説明（defenseOptions[].explainer）', () => {
+  it('同梱シナリオの MFA の説明（関門2つ・理由4つ・気を付けること）を受け入れる', () => {
+    const result = parseScenario(createPhishingInput());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const explainer = result.scenario.defenseOptions.find((option) => option.id === 'mfa')?.explainer;
+    expect(explainer?.gates).toHaveLength(2);
+    expect(explainer?.points).toHaveLength(4);
+    expect(explainer?.caution).toContain('何度届いても承認しない');
+  });
+
+  it('explainer と caution は省略できる', () => {
+    expect(
+      parseScenario(
+        createPhishingInputWith((draft) => {
+          delete draft.defenseOptions[0].explainer;
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(
+      parseScenario(
+        createPhishingInputWith((draft) => {
+          delete draft.defenseOptions[0].explainer.caution;
+        }),
+      ).ok,
+    ).toBe(true);
+  });
+
+  it('正解ではないパーツに書いた説明を拒否する（成功したときにしか出さないため、表示されない）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[1].explainer = structuredClone(draft.defenseOptions[0].explainer);
+      }),
+      'defenseOptions.1.explainer',
+    );
+  });
+
+  it('関門が0件・5件なら拒否し、1件なら受け入れる', () => {
+    const gate = { label: '関門', text: 'ここで止まる。' };
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.gates = [];
+      }),
+      'defenseOptions.0.explainer.gates',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.gates = [gate, gate, gate, gate, gate];
+      }),
+      'defenseOptions.0.explainer.gates',
+    );
+    expect(
+      parseScenario(
+        createPhishingInputWith((draft) => {
+          draft.defenseOptions[0].explainer.gates = [gate];
+        }),
+      ).ok,
+    ).toBe(true);
+  });
+
+  it('理由が5件なら拒否する', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.points.push({ label: '5つ目', text: '多すぎる理由。' });
+      }),
+      'defenseOptions.0.explainer.points',
+    );
+  });
+
+  it('文字数の上限 +1 を拒否する（関門の説明・理由の見出し・気を付けること）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.gates[0].text = 'あ'.repeat(TEXT_LIMITS.pointText + 1);
+      }),
+      'defenseOptions.0.explainer.gates.0.text',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.points[0].label = 'あ'.repeat(TEXT_LIMITS.pointLabel + 1);
+      }),
+      'defenseOptions.0.explainer.points.0.label',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.caution = 'あ'.repeat(TEXT_LIMITS.explainerCaution + 1);
+      }),
+      'defenseOptions.0.explainer.caution',
+    );
+  });
+
+  it('関門に未知のキー（passed など）があれば拒否する', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.gates[0].passed = true;
+      }),
+      'defenseOptions.0.explainer.gates.0',
     );
   });
 });
