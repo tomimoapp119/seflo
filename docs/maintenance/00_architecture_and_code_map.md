@@ -26,7 +26,7 @@
 | 進捗 | `src/data/progressStorage.ts` | `localStorage` の読み書きと検証 | 例外を投げない。保存値をログに出さない（ADR-010） |
 | 画面 | `src/components/MainScreen.tsx` | 学習画面の組み立て。表示だけの状態（再生を始めたか・着いたか・演出が終わったか・ポップアップ） | 再生の状態は reducer に任せる（ADR-009） |
 | ステージ | `src/components/stage/` | 座標の計算（`stageGeometry.ts`）、イラストの状態と演出の規則（`stageStatus.ts`）、描画 | 規則は純粋関数でテストする（ADR-009 / ADR-010） |
-| 操作部品 | `src/components/controls/`・`layout/`・`ui/` | 再生バー・防御パーツの選択・結果パネル・ヘッダー・ボタンの見た目 | 活性はセレクターの結果をそのまま使う |
+| 操作部品 | `src/components/controls/`・`layout/`・`ui/` | 再生バー・防御パーツの選択・結果パネル・ヘッダー・フッター（情報を集めない旨・窓口。URL は `src/config/support.ts`）・ボタンの見た目 | 活性はセレクターの結果をそのまま使う |
 | 手口のふりかえり | `src/components/lure/LurePanel.tsx` | 「なぜ引っかかってしまうのか」（偽メールの見本と番号付きの理由） | 中身はシナリオの `lure` だけ。押せる要素を作らない（ADR-011） |
 | 防げた理由 | `src/components/explainer/DefenseExplainerPanel.tsx`・`src/components/ui/NumberBadge.tsx` | 「なぜ〇〇で防げたのか」（攻撃者が通る関門と番号付きの理由・気を付けること） | 出す条件はセレクター `getDefenseExplanations`（成功したときだけ：ADR-012） |
 | イラスト | `src/components/icons/` | SVG（`IconFrame` で包む）、パレット、名前→SVG の対応表 | 色は `PALETTE` だけ。線幅 2.5〜3（ADR-008） |

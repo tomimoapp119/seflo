@@ -1,7 +1,8 @@
 # 09. 問い合わせ対応（Seflo）
 
 - **作成日**：2026-12-31 / **最終更新日**：2026-12-31
-- **窓口**：未定。公開前に決め（例：GitHub の Issue）、エラー画面の案内と、この文書に書く（[DEPLOYMENT_CHECKLIST](../../DEPLOYMENT_CHECKLIST.md)）。
+- **窓口**：GitHub の公開リポジトリの Issue（テンプレート `.github/ISSUE_TEMPLATE/bug_report.yml`。下の 1 の項目を入力欄にしている）。エラー画面の案内と、画面下部のフッターから案内する。URL は `src/config/support.ts` の `ISSUES_URL`（未設定の間はリンクにせず名前だけを出す）。リポジトリ：https://github.com/tomimoapp119/seflo。
+- Issue は公開される。報告に個人情報が書かれていたら、その Issue のコメントを編集・削除して消し、返信で知らせる。
 - アプリは利用者の情報を集めない。問い合わせでも、氏名・メールアドレス・勤務先などの個人情報を求めない。
 
 ## 1. 報告を受けたら確かめること

@@ -15,6 +15,9 @@
 - **クリア済みバッジ**：防御に成功したシナリオは、ヘッダーに「クリア済み」と表示する。
 - **外部通信ゼロ・維持費ゼロ**：サーバー・DB・認証・解析・エラー監視サービスを持たない完全静的サイト。進捗（クリア状態）はこのブラウザの `localStorage` だけに保存する（[ADR-001](docs/maintenance/03_decision_records_adr.md)）。
 
+## 情報の扱い
+Seflo は、お名前・メールアドレスなどの情報を集めず、外部へ送信もしません。アクセス解析・広告もありません。クリアの記録は、お使いのブラウザの `localStorage` にだけ保存します。不具合は GitHub の Issue からお知らせください（個人情報は書かないでください）。
+
 ## 技術スタック
 - **UI**：React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4
 - **アニメーション**：Motion 15（`motion/react`）
@@ -53,7 +56,9 @@ npm audit --omit=dev --audit-level=high
 - [x] **追加**：手口のふりかえり「なぜ引っかかってしまうのか」（偽メールの見本・例示用ドメインの検査・解説文の書き直し：ADR-011）
 - [x] **追加**：防げた理由「なぜ MFA で防げたのか」（関門の図・理由・気を付けること。成功したときだけ：ADR-012。テスト計417件）
 
-次は公開前ゲート（Stage 2）：[DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) の未完了の項目。
+- [ ] **Stage 2（公開前ゲート）**：「情報を収集・送信しない」旨のフッター（LEGAL-02）と、問題報告の窓口（GitHub の Issue とテンプレート）は完了（テスト計420件）。残りはアカウントでの設定と公開・初心者による確認
+
+次は公開前ゲート（Stage 2）の残り：[DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) の未完了の項目。
 
 各 Step の依頼内容は [seflo_ai.md](seflo_ai.md) にあります（要件定義書と食い違う場合は要件定義書を優先）。
 

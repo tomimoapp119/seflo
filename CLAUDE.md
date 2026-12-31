@@ -21,7 +21,7 @@
 - `src/components/icons/`：SVG イラスト。`IconFrame.tsx`（共通の外枠・状態の目印）、`palette.ts`（使ってよい色）、`registry.ts`（名前→SVG の対応表）
 - `src/components/MainScreen.tsx`：メイン学習画面。表示だけの状態（再生を始めたか・アセットが着いたか・ポップアップ）を持つ
 - `src/components/stage/`：ステージ。`stageGeometry.ts`（座標・弧・スロット位置・アセットの経路）、`stageStatus.ts`（イラストの状態と、着いた瞬間の演出の規則）は純粋関数（ADR-009 / ADR-010）
-- `src/components/controls/`：再生バー・防御パーツの選択・結果パネル／`src/components/layout/`：ヘッダー・フェーズ表示／`src/components/ui/`：ボタンの見た目・フォーカス
+- `src/components/controls/`：再生バー・防御パーツの選択・結果パネル／`src/components/layout/`：ヘッダー・フェーズ表示・フッター（情報の扱い・窓口）／`src/config/support.ts`：問題報告の窓口（Issue の URL）／`src/components/ui/`：ボタンの見た目・フォーカス
 - `src/hooks/useMediaQuery.ts`（画面幅・動きを減らす設定）、`src/hooks/usePlayerKeyboard.ts`（Space・←→）
 - `src/data/progressStorage.ts`（進捗の保存形式・検証・読み書き）／`src/hooks/useProgress.ts`（画面から使うフック）
 - `src/components/lure/LurePanel.tsx`：手口のふりかえり「なぜ引っかかってしまうのか」（シナリオの `lure` から、偽メールの見本と番号付きの理由を描く：ADR-011）

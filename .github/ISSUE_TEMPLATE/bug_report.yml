@@ -1,0 +1,46 @@
+name: 不具合のご報告
+description: 画面が表示されない・動きがおかしいなどをお知らせください
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ご報告ありがとうございます。この内容は公開されます。
+        **お名前・メールアドレス・勤務先などの個人情報は書かないでください。**
+  - type: dropdown
+    id: screen
+    attributes:
+      label: どの画面ですか
+      options:
+        - 学習画面（攻撃・防御・検証）
+        - エラー画面（「問題が発生しました」など）
+        - その他
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: ブラウザと端末
+      placeholder: 例：iPhone の Safari、Windows の Chrome
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 何をしたら起きましたか
+      placeholder: 例：「防御を検証」を押したら、画面が止まった
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: エラー画面の「開発者向けの情報」（あれば）
+      description: 内容を貼り付けるか、スクリーンショットを添えてください
+  - type: dropdown
+    id: reduced-motion
+    attributes:
+      label: 端末の「視差効果を減らす／アニメーションを減らす」の設定
+      options:
+        - 分からない
+        - 有効
+        - 無効

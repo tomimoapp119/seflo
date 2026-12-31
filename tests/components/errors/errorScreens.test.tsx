@@ -22,6 +22,11 @@ describe('ErrorScreen', () => {
     const alert = screen.getByRole('alert', { name: '見出し' });
     expect(alert).toHaveTextContent('説明文');
     expect(alert).toHaveTextContent('開発者へお知らせください');
+    // 問題報告の窓口と、個人情報を書かない注意を案内する（ITGC-08）
+    expect(alert).toHaveTextContent('GitHub の Issue');
+    expect(alert).toHaveTextContent('個人情報は書かないでください');
+    // エラー画面でも、情報を集めない旨のフッターを出す（LEGAL-02）
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('情報を集めず、外部へ送信もしません');
     fireEvent.click(within(alert).getByRole('button', { name: '再読み込み' }));
     expect(onReload).toHaveBeenCalledTimes(1);
     // ヘッダー（ロゴ・アプリ名）も出し、どのアプリの画面かを分かるようにする

@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { MAX_LOG_ARRAY_ITEMS, MAX_LOG_STRING_LENGTH } from '../../utils/logger.ts';
+import { AppFooter } from '../layout/AppFooter.tsx';
 import { AppHeader } from '../layout/AppHeader.tsx';
 import { primaryButtonClass } from '../ui/styles.ts';
 
@@ -52,7 +53,7 @@ export function ErrorScreen({ title, message, details, onReload = reloadPage }: 
           </h2>
           <p className="text-sm leading-relaxed text-slate-900 md:text-base">{message}</p>
           <p className="text-sm leading-relaxed text-slate-800">
-            再読み込みしても直らない場合は、下の「開発者向けの情報」を添えて、開発者へお知らせください。
+            再読み込みしても直らない場合は、下の「開発者向けの情報」を添えて、画面の下の「不具合のご報告」（GitHub の Issue）から開発者へお知らせください。個人情報は書かないでください。
           </p>
           <div>
             <button type="button" className={primaryButtonClass} onClick={onReload}>
@@ -74,6 +75,7 @@ export function ErrorScreen({ title, message, details, onReload = reloadPage }: 
           )}
         </section>
       </main>
+      <AppFooter />
     </div>
   );
 }

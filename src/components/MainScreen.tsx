@@ -9,6 +9,7 @@ import { ControlBar } from './controls/ControlBar.tsx';
 import { DefensePicker, defenseOptionsId } from './controls/DefensePicker.tsx';
 import { VerifyResultPanel } from './controls/VerifyResultPanel.tsx';
 import { DefenseExplainerPanel } from './explainer/DefenseExplainerPanel.tsx';
+import { AppFooter } from './layout/AppFooter.tsx';
 import { AppHeader } from './layout/AppHeader.tsx';
 import { ClearedBadge } from './layout/ClearedBadge.tsx';
 import { PhaseIndicator } from './layout/PhaseIndicator.tsx';
@@ -205,6 +206,8 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
           />
         )}
       </main>
+
+      <AppFooter />
 
       {state.phase !== 'defend' && (
         <ControlBar

@@ -24,9 +24,9 @@
 | Cloudflare の GitHub 連携の対象を、このリポジトリだけに絞る | ITGC-05 | [ ] |
 | 公開した URL で 3 フェーズ（正解・誤答）を通し、コンソールにエラーが無いことを確かめる | ITGC-01 | [ ] |
 | ロールバック（前のデプロイへ戻す）を一度試す | ITGC-08 | [ ] |
-| 「情報を収集・送信しない」旨の表示を置く（画面の下部やリポジトリの README 等） | LEGAL-02 | [ ] |
-| 問題報告の窓口を決め、エラー画面の案内と [09 問い合わせ対応](docs/maintenance/09_customer_support_playbook.md) に書く | ITGC-08 | [ ] |
-| 情シスの初心者 1〜2 人に、解説文を読まずに動きだけを見てもらい、「何が起きたか」が伝わるか確かめる（要件定義書 6 の最後の項目の利用者による確認） | — | [ ] |
+| 「情報を収集・送信しない」旨の表示を置く（画面の下部やリポジトリの README 等） | LEGAL-02 | [x] 画面下部のフッター（`AppFooter`：メイン画面・エラー画面）と README の「情報の扱い」 |
+| 問題報告の窓口を決め、エラー画面の案内と [09 問い合わせ対応](docs/maintenance/09_customer_support_playbook.md) に書く | ITGC-08 | [x] GitHub の Issue（公開リポジトリ・`.github/ISSUE_TEMPLATE/bug_report.yml`）。URL は `src/config/support.ts` の `ISSUES_URL` に設定済み |
+| 情シスの初心者 1〜2 人に（観点は [docs/beginner_review_notes.md](docs/beginner_review_notes.md)）、解説文を読まずに動きだけを見てもらい、「何が起きたか」が伝わるか確かめる（要件定義書 6 の最後の項目の利用者による確認） | — | [ ] |
 | 同じ初心者に、手口のふりかえり「なぜ引っかかってしまうのか」と防げた理由「なぜ MFA で防げたのか」に気付けるか・長すぎないか・仕組みを実感できたかを聞く（ADR-011 / ADR-012 の再評価トリガー） | — | [ ] |
 | GitHub の利用上限（spending limit）が $0 のままであることを確かめる | ITGC-08 | [ ] |
 
