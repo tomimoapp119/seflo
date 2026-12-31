@@ -22,7 +22,7 @@
 | GitHub の `main` ブランチ保護（CI 通過を必須）を有効にする | ITGC-04 | [x] 2026-12-31 ruleset `protect-main`（CI 2 ジョブの通過必須・削除と強制プッシュの禁止） |
 | Cloudflare Pages のプロジェクトを作る（ビルド `npm run build`・出力 `dist`・Node.js 24 系・本番ブランチ `main`・プレビュー用ビルドは止める） | ITGC-01 | [x] 2026-12-31 本番 https://seflo.pages.dev 。`NODE_VERSION=24`・Preview branch は None（所有者が確認）。公開物は手元のビルドと同じファイル名（内容のハッシュ）で、外部への通信・ソースマップの公開が無いことを確認 |
 | Cloudflare の GitHub 連携の対象を、使うリポジトリだけに絞る（連携の一覧は GitHub アカウント単位で、ほかのアプリと共通） | ITGC-05 | [x] 2026-12-31 Only select repositories で `seflo` を含めて選択済み（所有者が確認） |
-| 公開した URL で 3 フェーズ（正解・誤答）を通し、コンソールにエラーが無いことを確かめる | ITGC-01 | [ ] |
+| 公開した URL で 3 フェーズ（正解・誤答）を通し、コンソールにエラーが無いことを確かめる | ITGC-01 | [x] 2026-12-31 https://seflo.pages.dev で所有者が確認（エラーなし）。フッターの文言と Issue へのリンク（応答 200）が公開物に含まれることも確認 |
 | ロールバック（前のデプロイへ戻す）を一度試す | ITGC-08 | [ ] |
 | 「情報を収集・送信しない」旨の表示を置く（画面の下部やリポジトリの README 等） | LEGAL-02 | [x] 画面下部のフッター（`AppFooter`：メイン画面・エラー画面）と README の「情報の扱い」 |
 | 問題報告の窓口を決め、エラー画面の案内と [09 問い合わせ対応](docs/maintenance/09_customer_support_playbook.md) に書く | ITGC-08 | [x] GitHub の Issue（公開リポジトリ・`.github/ISSUE_TEMPLATE/bug_report.yml`）。URL は `src/config/support.ts` の `ISSUES_URL` に設定済み |
