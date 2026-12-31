@@ -23,7 +23,7 @@
 | Cloudflare Pages のプロジェクトを作る（ビルド `npm run build`・出力 `dist`・Node.js 24 系・本番ブランチ `main`・プレビュー用ビルドは止める） | ITGC-01 | [x] 2026-12-31 本番 https://seflo.pages.dev 。`NODE_VERSION=24`・Preview branch は None（所有者が確認）。公開物は手元のビルドと同じファイル名（内容のハッシュ）で、外部への通信・ソースマップの公開が無いことを確認 |
 | Cloudflare の GitHub 連携の対象を、使うリポジトリだけに絞る（連携の一覧は GitHub アカウント単位で、ほかのアプリと共通） | ITGC-05 | [x] 2026-12-31 Only select repositories で `seflo` を含めて選択済み（所有者が確認） |
 | 公開した URL で 3 フェーズ（正解・誤答）を通し、コンソールにエラーが無いことを確かめる | ITGC-01 | [x] 2026-12-31 https://seflo.pages.dev で所有者が確認（エラーなし）。フッターの文言と Issue へのリンク（応答 200）が公開物に含まれることも確認 |
-| ロールバック（前のデプロイへ戻す）を一度試す | ITGC-08 | [ ] |
+| ロールバック（前のデプロイへ戻す）を一度試す | ITGC-08 | [x] 2027-01-01 本番を `3dc11613`（`7c2b67e`）から `a4bfc3f9`（`58f6778`）へ戻し、`3dc11613` へ戻し直した（所有者が管理画面で確認）。記録は [01 運用手順](docs/maintenance/01_operations_runbook.md) の 6 |
 | 「情報を収集・送信しない」旨の表示を置く（画面の下部やリポジトリの README 等） | LEGAL-02 | [x] 画面下部のフッター（`AppFooter`：メイン画面・エラー画面）と README の「情報の扱い」 |
 | 問題報告の窓口を決め、エラー画面の案内と [09 問い合わせ対応](docs/maintenance/09_customer_support_playbook.md) に書く | ITGC-08 | [x] GitHub の Issue（公開リポジトリ・`.github/ISSUE_TEMPLATE/bug_report.yml`）。URL は `src/config/support.ts` の `ISSUES_URL` に設定済み |
 | 情シスの初心者 1〜2 人に（観点は [docs/beginner_review_notes.md](docs/beginner_review_notes.md)）、解説文を読まずに動きだけを見てもらい、「何が起きたか」が伝わるか確かめる（要件定義書 6 の最後の項目の利用者による確認） | — | [ ] |
