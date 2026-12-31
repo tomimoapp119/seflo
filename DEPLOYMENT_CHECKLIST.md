@@ -19,7 +19,7 @@
 | 項目 | 統制 ID | 完了 |
 |---|---|---|
 | GitHub・Cloudflare のアカウントで二要素認証を有効にする | ITGC-05 | [ ] |
-| GitHub の `main` ブランチ保護（CI 通過を必須）を有効にする | ITGC-04 | [ ] |
+| GitHub の `main` ブランチ保護（CI 通過を必須）を有効にする | ITGC-04 | [x] 2026-12-31 ruleset `protect-main`（CI 2 ジョブの通過必須・削除と強制プッシュの禁止） |
 | Cloudflare Pages のプロジェクトを作る（ビルド `npm run build`・出力 `dist`・Node.js 24 系・本番ブランチ `main`・プレビュー用ビルドは止める） | ITGC-01 | [ ] |
 | Cloudflare の GitHub 連携の対象を、このリポジトリだけに絞る | ITGC-05 | [ ] |
 | 公開した URL で 3 フェーズ（正解・誤答）を通し、コンソールにエラーが無いことを確かめる | ITGC-01 | [ ] |
