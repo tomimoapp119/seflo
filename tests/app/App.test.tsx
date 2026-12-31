@@ -164,7 +164,8 @@ describe('手口のふりかえり（なぜ引っかかってしまうのか）'
     expect(within(panel).getByText('https://example.com.account-check.example/reset')).toBeInTheDocument();
     expect(within(panel).getAllByRole('listitem')).toHaveLength(4);
     expect(within(panel).queryAllByRole('link')).toHaveLength(0);
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    // スクロールは描画のあとの effect で呼ぶため、パネルが見えた時点ではまだ呼ばれていないことがある（遅い CI で起きた）
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
   });
 
@@ -186,7 +187,7 @@ describe('手口のふりかえり（なぜ引っかかってしまうのか）'
     click('進む');
     click('進む');
     await findLurePanel();
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'nearest' });
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'nearest' }));
   });
 
   it('検証フェーズでは出さない', async () => {
