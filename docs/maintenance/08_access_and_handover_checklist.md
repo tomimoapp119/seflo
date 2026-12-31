@@ -7,11 +7,11 @@
 
 | サービス | 権限を持つ人・仕組み | 権限の範囲 | 二要素認証 | 状態 |
 |---|---|---|---|---|
-| GitHub（リポジトリの所有者） | 開発者（個人アカウント） | すべて | 有効にする | 利用中（公開前に確認） |
+| GitHub（リポジトリの所有者） | 開発者（個人アカウント） | すべて | 有効（2026-12-31 確認） | 利用中。利用上限 $0（2026-12-31 確認） |
 | GitHub Actions | `GITHUB_TOKEN`（実行のたびに自動発行） | リポジトリの読み取り（`permissions: contents: read`） | — | 利用中 |
 | gitleaks-action | GitHub Actions の中で動く | 個人アカウントのリポジトリでは無料。組織アカウントへ移すとライセンスキーが必要 | — | 利用中 |
-| Cloudflare（アカウント） | 開発者 | Pages のプロジェクトの管理 | 有効にする | 公開前に作成 |
-| Cloudflare Pages の GitHub 連携 | Cloudflare の GitHub アプリ | 対象リポジトリの読み取りとビルド | — | 公開前に設定。対象はこのリポジトリだけに絞る |
+| Cloudflare（アカウント） | 開発者 | Pages のプロジェクトの管理 | 有効（2026-12-31 確認） | 利用中。Pages のプロジェクト `seflo`（https://seflo.pages.dev） |
+| Cloudflare Pages の GitHub 連携 | Cloudflare の GitHub アプリ | 対象リポジトリの読み取りとビルド | — | 利用中。Only select repositories（一覧は GitHub アカウント単位で、ほかのアプリと共通。`seflo` を外すと自動公開が止まる） |
 
 ## 2. 新しく人が加わるとき（オンボーディング）
 - [ ] GitHub のリポジトリに、必要な最小の権限（通常は Write。設定の変更は所有者だけ）で招待する
@@ -35,3 +35,4 @@
 | 日付 | 確認した人 | 結果 |
 |---|---|---|
 | 2026-12-31 | 開発者 | Stage 1。権限を持つのは開発者だけ。Cloudflare は未作成 |
+| 2026-12-31 | 開発者 | Stage 2。GitHub・Cloudflare とも二要素認証が有効。GitHub の利用上限 $0。Cloudflare の GitHub 連携は Only select repositories |

@@ -44,9 +44,10 @@ npm audit --omit=dev --audit-level=high
 
 | 作業 | 手順（Cloudflare Pages を想定。設定時に公式ドキュメントで画面名を確かめる） |
 |---|---|
-| 初回の設定 | GitHub のリポジトリをつなぎ、ビルドコマンド `npm run build`、出力先 `dist`、Node.js は CI と同じ 24 系を指定する。本番ブランチは `main` |
-| ビルド回数の節約 | 作業ブランチのプレビュー用ビルドは止め、`main` だけをビルドする（無料枠：月500回） |
-| ロールバック | ホスティングの管理画面のデプロイ一覧から、直前の正常なデプロイへ戻す。その後、原因の修正を `main` へ入れる |
+| 初回の設定 | 設定済み（2026-12-31、プロジェクト `seflo`）。Workers & Pages → Create application → 画面下の Pages へのリンク → Import an existing Git repository で作る（最初の選択肢から進むと Workers になる）。ビルドコマンド `npm run build`、出力先 `dist`、環境変数 `NODE_VERSION=24`（CI と同じ）。本番ブランチは `main` |
+| ビルド回数の節約 | Settings → Build → Branch control の Preview branch を None にし、`main` だけをビルドする（無料枠：月500回。同時に動くビルドはアカウントで1つ） |
+| ロールバック | Deployments → All deployments で、戻したい本番のデプロイの「…」→ Rollback to this deployment。戻せるのはビルドに成功した本番のデプロイだけ。その後、原因の修正を `main` へ入れる |
+| デプロイごとの URL | デプロイごとに `https://<番号>.seflo.pages.dev` が作られ、新しい版を出したあとも開ける。不具合のある版は、ロールバックのあとに Deployments からそのデプロイを消して URL を閉じる。利用者に伝えるのは本番の https://seflo.pages.dev だけ |
 | 公開を止める | ホスティングの管理画面でプロジェクトを停止（または削除）する |
 
 ## 4. 定期点検
