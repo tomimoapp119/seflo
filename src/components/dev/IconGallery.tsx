@@ -5,6 +5,8 @@ import { FakeLoginScreen } from '../icons/FakeLoginScreen.tsx';
 import { FakeMailAsset } from '../icons/FakeMailAsset.tsx';
 import { FakeSiteIcon } from '../icons/FakeSiteIcon.tsx';
 import { FakeWifiIcon } from '../icons/FakeWifiIcon.tsx';
+import { FirewallIcon } from '../icons/FirewallIcon.tsx';
+import { InjectedInputAsset } from '../icons/InjectedInputAsset.tsx';
 import { LeakedDataAsset } from '../icons/LeakedDataAsset.tsx';
 import { MailServerIcon } from '../icons/MailServerIcon.tsx';
 import { MfaShieldIcon } from '../icons/MfaShieldIcon.tsx';
@@ -12,6 +14,7 @@ import { OneTimeCodeIcon } from '../icons/OneTimeCodeIcon.tsx';
 import { PasskeyIcon } from '../icons/PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from '../icons/PasswordRefreshIcon.tsx';
 import { PaymentAsset } from '../icons/PaymentAsset.tsx';
+import { PlaceholderIcon } from '../icons/PlaceholderIcon.tsx';
 import { SefloLogo } from '../icons/SefloLogo.tsx';
 import { SenderAuthIcon } from '../icons/SenderAuthIcon.tsx';
 import { StolenPasswordAsset } from '../icons/StolenPasswordAsset.tsx';
@@ -19,6 +22,7 @@ import { StolenSessionAsset } from '../icons/StolenSessionAsset.tsx';
 import { TlsEncryptionIcon } from '../icons/TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from '../icons/VaultServerIcon.tsx';
 import { VirusScanIcon } from '../icons/VirusScanIcon.tsx';
+import { WebServerIcon } from '../icons/WebServerIcon.tsx';
 import { WifiKeyIcon } from '../icons/WifiKeyIcon.tsx';
 import { ICON_STATUSES, type GestureTail, type IconStatus, type StatusIconProps } from '../icons/types.ts';
 
@@ -38,9 +42,11 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'FakeSiteIcon', label: '偽サイト', Icon: FakeSiteIcon },
   { name: 'MailServerIcon', label: '会社のメールサーバー', Icon: MailServerIcon },
   { name: 'FakeWifiIcon', label: '偽の Wi-Fi', Icon: FakeWifiIcon },
+  { name: 'WebServerIcon', label: '通販サイト（Web サイト）', Icon: WebServerIcon },
   { name: 'FakeMailAsset', label: '偽メール', Icon: FakeMailAsset },
   { name: 'StolenPasswordAsset', label: '盗まれた鍵', Icon: StolenPasswordAsset },
   { name: 'LeakedDataAsset', label: '持ち出された情報', Icon: LeakedDataAsset },
+  { name: 'InjectedInputAsset', label: '命令を混ぜた入力', Icon: InjectedInputAsset },
   { name: 'StolenSessionAsset', label: '写し取られた通行証', Icon: StolenSessionAsset },
   { name: 'PaymentAsset', label: '振込のお金', Icon: PaymentAsset },
   { name: 'MfaShieldIcon', label: '多要素認証（MFA）', Icon: MfaShieldIcon },
@@ -51,6 +57,8 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'VirusScanIcon', label: 'ウイルス検査', Icon: VirusScanIcon },
   { name: 'TlsEncryptionIcon', label: '通信の暗号化', Icon: TlsEncryptionIcon },
   { name: 'WifiKeyIcon', label: '鍵マークの付いた Wi-Fi', Icon: WifiKeyIcon },
+  { name: 'FirewallIcon', label: 'ファイアウォール', Icon: FirewallIcon },
+  { name: 'PlaceholderIcon', label: '命令と入力を分ける', Icon: PlaceholderIcon },
 ];
 
 /** しぐさの吹き出しは状態を持たないため、しっぽの向きごとに並べる（ADR-013） */

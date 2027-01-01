@@ -21,6 +21,8 @@ import type { IconStatus } from '../icons/types.ts';
  * 規則（終わったステップごと）:
  * - ブロック：到着先のノードと攻撃者は protected（守られた／阻止された）、そのステップを守るスロットは protected（作動中）
  * - それ以外：攻撃者ではない両端のノードは danger（被害）。すり抜けなら、そのステップを守るはずのスロットは danger（突破）
+ * - （ADR-019）「届いても被害にしない」ステップ（harmOnArrival: false）では、両端の状態を変えない。
+ *   攻撃の入力が Web サイトに届いただけで、まだ何も起きていないことを表すため
  * - 攻撃が始まってから止められるまで、攻撃者は danger（攻撃中）
  * - アセットは、ブロックされたら protected（無効化）。それ以外は normal のまま（被害はノードの表情で示し、
  *   着いた先のノードの目印とアセットの目印が重なって見づらくならないようにする）
@@ -50,6 +52,14 @@ function getAttackerIds(scenario: Scenario): ReadonlySet<string> {
   return new Set(
     scenario.nodes.filter((node) => ATTACKER_SIDE_NODE_TYPES.includes(node.type)).map((node) => node.id),
   );
+}
+
+/**
+ * 届いても被害にしないステップか（ADR-019）
+ * 書けるのは防御で止まりうるステップではない通常のステップだけなので（スキーマが検査）、ブロック・すり抜けとは重ならない
+ */
+function isHarmlessArrival(step: ScenarioStep): boolean {
+  return 'harmOnArrival' in step && step.harmOnArrival === false;
 }
 
 /** そのステップを守るスロット（正解の防御パーツがそのステップの blockedBy と一致するスロット） */
@@ -85,6 +95,7 @@ export function getStageStatuses(scenario: Scenario, state: PlayerState, progres
       for (const id of guardingSlotIds) slots[id] = 'protected';
       continue;
     }
+    if (isHarmlessArrival(step)) continue;
 
     for (const id of [step.from, step.to]) {
       if (!attackerIds.has(id)) nodes[id] = 'danger';
@@ -114,6 +125,8 @@ export function getStageStatuses(scenario: Scenario, state: PlayerState, progres
  * - それ以外：到着先が攻撃者でなければ、到着先（被害を受けたノード）を揺らし、赤い警告の輪（破線）を出す。
  *   到着先が攻撃者（盗んだ情報が攻撃者へ届く）の場合は出さない。被害を受けた側はすでに前のステップで被害の状態のため
  * - すり抜け：上に加えて、突破されたスロットも揺らす。到着先が攻撃者で警告の輪が無い場合は、スロットに警告の輪を出す
+ * - （ADR-019）届いても被害にしないステップでは、何も出さない（null）。輪が無いときは、着いた時点で区切りになる
+ *   （MainScreen の hasSettled）ため、再生と結果パネルの進み方は変わらない
  */
 export interface ImpactRingTarget {
   readonly kind: 'blocked' | 'damaged';
@@ -147,6 +160,8 @@ export function getStepImpact(scenario: Scenario, state: PlayerState, progress: 
       rings: guardingSlotIds.map((id) => ({ kind: 'blocked', target: { type: 'slot', id } })),
     };
   }
+
+  if (isHarmlessArrival(step)) return null;
 
   const shakenNodeIds = getAttackerIds(scenario).has(step.to) ? [] : [step.to];
   const shakenSlotIds = outcome === 'bypassed' ? guardingSlotIds : [];

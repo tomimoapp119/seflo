@@ -17,6 +17,7 @@ import {
  *       防げた理由の説明（explainer：省略・正解のパーツだけ・件数と文字数）/
  *       防げなかった理由の詳しい説明（failureDetail：省略・正解ではないパーツだけ・件数と文字数）/
  *       ステップの初めのしぐさ（gesture：省略・用意された値だけ）/
+ *       届いても被害にしないステップ（harmOnArrival：false だけ・通常のステップだけ：ADR-019）/
  *       一覧の並び順（order：必須・1 以上の整数。ファイルをまたいだ重複は読み込みのテストで確かめる）
  */
 
@@ -191,6 +192,44 @@ describe('parseScenario：ステップの初めのしぐさ（steps[].gesture）
       }),
       'steps.2.gesture',
     );
+  });
+});
+
+describe('parseScenario：届いても被害にしないステップ（steps[].harmOnArrival：ADR-019）', () => {
+  it('省略でき、通常のステップには false を書ける', () => {
+    expect(parseScenario(createPhishingInput()).ok).toBe(true);
+    const harmless = createPhishingInputWith((draft) => {
+      draft.steps[0].harmOnArrival = false;
+    });
+    const result = parseScenario(harmless);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.scenario.steps.map((step) => ('harmOnArrival' in step ? step.harmOnArrival : undefined))).toEqual([
+      false,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('true は拒否する（省略と同じ意味になり、書き方が2通りになるため）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.steps[0].harmOnArrival = true;
+      }),
+      'steps.0.harmOnArrival',
+    );
+  });
+
+  it('防御で止まりうるステップには書けない（誤答で入られたことが見えなくなるため）', () => {
+    const result = parseScenario(
+      createPhishingInputWith((draft) => {
+        draft.steps[2].harmOnArrival = false;
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues.some((issue) => issue.path.startsWith('steps.2'))).toBe(true);
   });
 });
 

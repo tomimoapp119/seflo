@@ -25,9 +25,10 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  * 設計意図:
  * - 1つ目のシナリオ（フィッシングと MFA）のテストは、そのシナリオだけを読み込んだ結果で描く（phishingOnly）。
  *   同梱のシナリオが増えるとトップが一覧になるため、同梱のデータに頼らず、学習画面から始められるようにする。
- *   同梱のデータそのもの（一覧・2つ目〜4つ目のシナリオ）は、末尾の describe で確かめる
+ *   同梱のデータそのもの（一覧・2つ目〜5つ目のシナリオ）は、末尾の describe で確かめる
  *   （3つ目は、勝敗を決めるステップが1つ目にある：ADR-017。4つ目は、防御スロットが攻撃する側のノード
- *   （偽の Wi-Fi）の手前にあり、届いた先が「阻止された」になる：ADR-018）
+ *   （偽の Wi-Fi）の手前にあり、届いた先が「阻止された」になる：ADR-018。5つ目は、届いても被害にしない
+ *   ステップがあり、正しい防御で止めると通販サイトが無事のまま残る：ADR-019）
  * - タイマーに頼らず、「進む」ボタンの手動操作で状態を進める（自動再生のタイマーはフックのテストで確かめる）
  * - Motion のアニメーションはテスト共通設定（tests/setup.ts）で即座に終わるため、到着後の状態は waitFor で待つ
  */
@@ -972,6 +973,7 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
       RELAY_TITLE,
       '差出人を偽るメールと送信元の認証',
       '偽の Wi-Fi の盗み見と通信の暗号化',
+      'SQLインジェクションとプレースホルダ',
     ]);
   });
 
@@ -1354,5 +1356,151 @@ describe('同梱のシナリオ：偽の Wi-Fi の盗み見と通信の暗号化
     expect(details).not.toHaveTextContent('TLS');
     expect(result.nextElementSibling).toBe(details);
     expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('同梱のシナリオ：SQLインジェクションとプレースホルダ（ADR-019）', () => {
+  const TITLE = 'SQLインジェクションとプレースホルダ';
+  /** 攻撃の流れのステップ数（検索欄に打つ → 命令文につなげて送る → 会員の情報を返す → 画面に出す） */
+  const STEPS = 4;
+  const PLACEHOLDER = /命令と入力を分ける（プレースホルダ）/;
+
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  /** 同梱のデータで開き、一覧から5つ目のシナリオを開く */
+  async function openSqlInjection() {
+    render(<App />);
+    fireEvent.click(screen.getByRole('link', { name: TITLE }));
+    await screen.findByRole('heading', { level: 2, name: TITLE });
+  }
+
+  /** 攻撃を最後まで見て防御配置へ進み、指定の防御で検証を始める（ステップ1のまま） */
+  function startVerifyWith(defense: RegExp) {
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    fireEvent.click(screen.getByRole('radio', { name: defense }));
+    click('防御を検証');
+  }
+
+  it('攻撃は4ステップ：届いただけの1つ目では被害にせず、命令文につなげて送った2つ目から被害になる', async () => {
+    await openSqlInjection();
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    click('再生');
+    await waitFor(() => expect(stage().querySelector('[data-progress]')).toHaveAttribute('data-progress', 'arrived'));
+    // 着いた場面で止めて確かめる（自動再生で次のステップへ進ませない）
+    click('一時停止');
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    // 攻撃の入力が届いただけで、まだ何も起きていない。通販サイトは被害にせず、揺れも出さない（ADR-019）
+    expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'normal');
+    expect(nodeButton('攻撃者')).toHaveAttribute('data-status', 'danger');
+    expect(stage().querySelector('[data-shake]')).toBeNull();
+    clickNext(1);
+    expect(caption()).toHaveTextContent('通販サイトは、入力をそのまま命令文につなげて、データベースへ送ります。');
+    await waitFor(() => expect(nodeButton('データベース')).toHaveAttribute('data-status', 'danger'));
+    expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'danger');
+    clickNext(1);
+    expect(caption()).toHaveTextContent('データベースは命令のとおりに、会員全員の名前や住所を探して、通販サイトへ返します。');
+    clickNext(1);
+    expect(caption()).toHaveTextContent('会員の情報が、攻撃者に抜き出されました。');
+    expect(stage().querySelector('[data-asset="leaked_data"]')).not.toBeNull();
+    // 手口のふりかえりは、偽メールの見本を付けず、理由だけを並べる
+    const lure = await screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
+    expect(lure.querySelector('[data-lure-mail]')).toBeNull();
+    expect(within(lure).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('防御の選択肢は3つ（ファイアウォール・命令と入力を分ける・暗号化）。WAF は選択肢に入れない', async () => {
+    await openSqlInjection();
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    for (const name of [/ファイアウォール/, PLACEHOLDER, /通信の暗号化（TLS）/]) {
+      expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('radio', { name: /WAF/ })).not.toBeInTheDocument();
+  });
+
+  it('命令と入力を分ける：2つ目で止まり、通販サイトは無事のまま、WAF の説明を閉じた欄で添えて成功の結果を出す', async () => {
+    await openSqlInjection();
+    startVerifyWith(PLACEHOLDER);
+    // 1つ目（届いただけ）は、検証でも被害にしない
+    await waitFor(() => expect(stage().querySelector('[data-progress]')).toHaveAttribute('data-progress', 'arrived'));
+    expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'normal');
+    clickNext(1);
+    expect(screen.getByText(`ステップ 2 / ${STEPS}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
+    expect(caption()).toHaveTextContent('入力は、ただの文字のまま！混ぜた命令は動かず、会員の情報は守られました！');
+
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御成功！シナリオクリア');
+    expect(nodeButton('データベース')).toHaveAttribute('data-status', 'protected');
+    expect(nodeButton('攻撃者')).toHaveAttribute('data-status', 'protected');
+    expect(slotButton()).toHaveAttribute('data-status', 'protected');
+    // 守れたのに通販サイトが赤いまま残らない（ADR-019）
+    expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'normal');
+    expect(stage().querySelector('[data-asset="leaked_data"]')).toBeNull();
+    const panel = screen.getByRole('region', { name: 'なぜ命令と入力を分ける（プレースホルダ）で防げたのか' });
+    const detail = panel.querySelector<HTMLElement>('details[data-caution-detail]');
+    if (!detail) throw new Error('気を付けることの詳しい説明の欄がありません');
+    expect(detail).not.toHaveAttribute('open');
+    expect(within(detail).getByText('WAF があれば、書き方を直さなくてよいの？').tagName).toBe('SUMMARY');
+    expect(within(detail).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
+    expect(detail).toHaveTextContent('WAF（Web アプリケーションファイアウォール）');
+    expect(detail).toHaveTextContent('書き方を直すことの代わりにはなりません');
+    expect(document.querySelector('details[data-failure-detail]')).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      clearedScenarioIds: ['sql-injection-placeholder'],
+    });
+  });
+
+  it('誤答で2つ目をすり抜けても、抜き出しを見るまでは結果を出さない', async () => {
+    await openSqlInjection();
+    startVerifyWith(/ファイアウォール/);
+    clickNext(1);
+    expect(caption()).toHaveTextContent('この守りでは、入力が命令文に混ざったままです。混ぜた命令が、そのまま動きます！');
+    await waitFor(() => expect(slotButton()).toHaveAttribute('data-status', 'danger'));
+    expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'danger');
+    expect(nodeButton('データベース')).toHaveAttribute('data-status', 'danger');
+    expect(screen.getByRole('button', { name: '進む' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [/ファイアウォール/, 'firewall', 'なぜファイアウォールがあったのに抜き出されたの？', 'Web の通り道を開けておく必要があります'],
+    [/通信の暗号化（TLS）/, 'tls_encryption', 'なぜ暗号化していたのに抜き出されたの？', '守れるのは運ぶ途中だけです'],
+  ])('%s：抜き出しまで進み、失敗の結果とその理由、防げなかった理由の閉じた欄を出す', async (defense, optionId, summary, reason) => {
+    await openSqlInjection();
+    startVerifyWith(defense);
+    clickNext(STEPS - 1);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御失敗…攻撃を防げませんでした');
+    expect(result).toHaveTextContent(reason);
+    expect(slotButton()).toHaveAttribute('data-status', 'danger');
+    expect(nodeButton('データベース')).toHaveAttribute('data-status', 'danger');
+    expect(screen.queryByRole('heading', { name: /^なぜ.*で防げたのか$/ })).not.toBeInTheDocument();
+    const details = document.querySelector<HTMLElement>(`details[data-failure-detail="${optionId}"]`);
+    if (!details) throw new Error('防げなかった理由の欄がありません');
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText(summary).tagName).toBe('SUMMARY');
+    expect(within(details).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
+    // 誤答で答えを見せない（正解のパーツの名前を出さない）
+    expect(details).not.toHaveTextContent('命令と入力を分ける');
+    expect(details).not.toHaveTextContent('プレースホルダ');
+    expect(result.nextElementSibling).toBe(details);
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+  });
+
+  it('ファイアウォールの欄では、名前の似た WAF が別の仕組みであることを添える', async () => {
+    await openSqlInjection();
+    startVerifyWith(/ファイアウォール/);
+    clickNext(STEPS - 1);
+    await screen.findByRole('status');
+    expect(document.querySelector('details[data-failure-detail="firewall"]')).toHaveTextContent(
+      '名前の似た WAF（Web アプリケーションファイアウォール）は、通信の中身まで調べる、別の仕組みです。',
+    );
   });
 });

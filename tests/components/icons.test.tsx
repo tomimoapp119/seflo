@@ -9,6 +9,8 @@ import { FakeLoginScreen } from '../../src/components/icons/FakeLoginScreen.tsx'
 import { FakeMailAsset } from '../../src/components/icons/FakeMailAsset.tsx';
 import { FakeSiteIcon } from '../../src/components/icons/FakeSiteIcon.tsx';
 import { FakeWifiIcon } from '../../src/components/icons/FakeWifiIcon.tsx';
+import { FirewallIcon } from '../../src/components/icons/FirewallIcon.tsx';
+import { InjectedInputAsset } from '../../src/components/icons/InjectedInputAsset.tsx';
 import { LeakedDataAsset } from '../../src/components/icons/LeakedDataAsset.tsx';
 import { MailServerIcon } from '../../src/components/icons/MailServerIcon.tsx';
 import { MfaShieldIcon } from '../../src/components/icons/MfaShieldIcon.tsx';
@@ -16,6 +18,7 @@ import { OneTimeCodeIcon } from '../../src/components/icons/OneTimeCodeIcon.tsx'
 import { PasskeyIcon } from '../../src/components/icons/PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from '../../src/components/icons/PasswordRefreshIcon.tsx';
 import { PaymentAsset } from '../../src/components/icons/PaymentAsset.tsx';
+import { PlaceholderIcon } from '../../src/components/icons/PlaceholderIcon.tsx';
 import {
   LOGO_FLOW_MAIN_PATH,
   LOGO_FLOW_SUB_PATH,
@@ -28,6 +31,7 @@ import { StolenSessionAsset } from '../../src/components/icons/StolenSessionAsse
 import { TlsEncryptionIcon } from '../../src/components/icons/TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from '../../src/components/icons/VaultServerIcon.tsx';
 import { VirusScanIcon } from '../../src/components/icons/VirusScanIcon.tsx';
+import { WebServerIcon } from '../../src/components/icons/WebServerIcon.tsx';
 import { WifiKeyIcon } from '../../src/components/icons/WifiKeyIcon.tsx';
 import { PALETTE, PALETTE_COLORS } from '../../src/components/icons/palette.ts';
 import { ASSET_ICONS, DEFENSE_ICON_COMPONENTS, GESTURE_VISUALS, NODE_ICONS } from '../../src/components/icons/registry.ts';
@@ -49,11 +53,13 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['FakeSiteIcon', FakeSiteIcon],
   ['MailServerIcon', MailServerIcon],
   ['FakeWifiIcon', FakeWifiIcon],
+  ['WebServerIcon', WebServerIcon],
   ['FakeMailAsset', FakeMailAsset],
   ['StolenPasswordAsset', StolenPasswordAsset],
   ['LeakedDataAsset', LeakedDataAsset],
   ['StolenSessionAsset', StolenSessionAsset],
   ['PaymentAsset', PaymentAsset],
+  ['InjectedInputAsset', InjectedInputAsset],
   ['MfaShieldIcon', MfaShieldIcon],
   ['PasswordRefreshIcon', PasswordRefreshIcon],
   ['PasskeyIcon', PasskeyIcon],
@@ -62,6 +68,8 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['VirusScanIcon', VirusScanIcon],
   ['TlsEncryptionIcon', TlsEncryptionIcon],
   ['WifiKeyIcon', WifiKeyIcon],
+  ['FirewallIcon', FirewallIcon],
+  ['PlaceholderIcon', PlaceholderIcon],
 ];
 
 function renderSvg(element: ReactElement): SVGSVGElement {
@@ -234,6 +242,42 @@ describe('ノードの表情', () => {
     }
   });
 
+  it('通販サイトは、被害のとき検索欄に混ざった記号と命令のかけらを赤で出し、送り出す破線を出す（ADR-019）', () => {
+    const normal = renderSvg(<WebServerIcon status="normal" />);
+    expect(normal.querySelector('[data-site="normal"]')).not.toBeNull();
+    expect(normal.querySelector('[data-injected]')).toBeNull();
+    const danger = renderSvg(<WebServerIcon status="danger" />);
+    expect(danger.querySelector('[data-injected]')).not.toBeNull();
+    expect(danger.querySelector('[data-site-forward]')).toHaveAttribute('stroke-dasharray');
+    expect(danger.querySelector('[data-led="danger"]')).not.toBeNull();
+    const kept = renderSvg(<WebServerIcon status="protected" />);
+    expect(kept.querySelector('[data-injected]')).toBeNull();
+    expect(kept.querySelector('[data-led="protected"]')).not.toBeNull();
+  });
+
+  it('命令を混ぜた入力は、ふつうの文字の後ろに記号と命令のかけらを描き、止められると灰色になる（ADR-019）', () => {
+    const normal = renderSvg(<InjectedInputAsset status="normal" />);
+    expect(normal.querySelector('[data-command="normal"]')?.querySelectorAll('path')).toHaveLength(2);
+    expect(renderSvg(<InjectedInputAsset status="danger" />).querySelector('[data-command="danger"]')).not.toBeNull();
+    const blocked = renderSvg(<InjectedInputAsset status="protected" />).querySelector('[data-command="protected"] path');
+    expect(blocked).toHaveAttribute('stroke', PALETTE.neutral.dark);
+  });
+
+  it('命令と入力を分ける・ファイアウォールは、暗号化・送信元の認証と形で見分けられる（ADR-019）', () => {
+    const placeholder = renderSvg(<PlaceholderIcon />);
+    expect(placeholder.querySelector('[data-template] [stroke-dasharray]')).not.toBeNull();
+    expect(placeholder.querySelector('[data-value-box]')).not.toBeNull();
+    expect(placeholder.querySelector('[data-tunnel], [data-seal]')).toBeNull();
+    expect(renderSvg(<FirewallIcon />).querySelector('[data-wall]')).not.toBeNull();
+    expect(renderSvg(<TlsEncryptionIcon />).querySelector('[data-template], [data-wall]')).toBeNull();
+  });
+
+  it('SQLインジェクションの絵には文字を描かない（本物の攻撃の文字列を見せない：ADR-019）', () => {
+    for (const Icon of [WebServerIcon, InjectedInputAsset, PlaceholderIcon, FirewallIcon]) {
+      for (const status of ICON_STATUSES) expect(renderSvg(<Icon status={status} />).querySelector('text')).toBeNull();
+    }
+  });
+
   it('送信元の認証・ウイルス検査・暗号化は、文字を使わず形で描く（証明の印・虫眼鏡の中の虫・通り道）', () => {
     expect(renderSvg(<SenderAuthIcon />).querySelector('[data-seal]')).not.toBeNull();
     expect(renderSvg(<VirusScanIcon />).querySelector('[data-virus]')).not.toBeNull();
@@ -253,6 +297,8 @@ describe('ノードの表情', () => {
       VirusScanIcon,
       TlsEncryptionIcon,
       WifiKeyIcon,
+      FirewallIcon,
+      PlaceholderIcon,
     ]) {
       expect(renderSvg(<Icon status="danger" />).querySelector('[data-crack]')).not.toBeNull();
       expect(renderSvg(<Icon status="protected" />).querySelector('[data-glow]')).not.toBeNull();

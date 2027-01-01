@@ -319,6 +319,60 @@ describe('防御スロットが攻撃する側のノードの手前にあると�
   });
 });
 
+describe('届いても被害にしないステップ（harmOnArrival: false：ADR-019）', () => {
+  /**
+   * 同梱の5つ目のシナリオ。ステップ1「攻撃者 → 通販サイト」は、攻撃の入力が届いただけで、まだ何も起きていない。
+   * 勝敗を決めるのはステップ2「通販サイト → データベース」。正解で止めても、通販サイトが赤いまま残らないことを確かめる
+   */
+  const sqlInjection = (() => {
+    const found = loadBundledScenarios().scenarios.find((item) => item.id === 'sql-injection-placeholder');
+    if (!found) throw new Error('同梱のシナリオ sql-injection-placeholder がありません');
+    return found;
+  })();
+
+  it('届いた瞬間は、通販サイトを被害にせず、揺れと警告の輪も出さない（攻撃者は攻撃中）', () => {
+    const state = createInitialPlayerState();
+    const statuses = getStageStatuses(sqlInjection, state, 'arrived');
+    expect(statuses.nodes).toEqual({ web_site: 'normal', attacker: 'danger', database: 'normal' });
+    expect(getStepImpact(sqlInjection, state, 'arrived')).toBeNull();
+  });
+
+  it('正解で止めると、データベースと攻撃者は守られた・阻止された、通販サイトは通常のまま', () => {
+    const state = verifyAt(sqlInjection, { query_gate: 'placeholder' }, 1);
+    const statuses = getStageStatuses(sqlInjection, state, 'arrived');
+    expect(statuses.nodes).toEqual({ web_site: 'normal', attacker: 'protected', database: 'protected' });
+    expect(statuses.slots).toEqual({ query_gate: 'protected' });
+    expect(getStepImpact(sqlInjection, state, 'arrived')?.rings).toEqual([
+      { kind: 'blocked', target: { type: 'slot', id: 'query_gate' } },
+    ]);
+  });
+
+  it('誤答ですり抜けると、次のステップで通販サイトもデータベースも被害になる（被害が隠れない）', () => {
+    const state = verifyAt(sqlInjection, { query_gate: 'firewall' }, 1);
+    const statuses = getStageStatuses(sqlInjection, state, 'arrived');
+    expect(statuses.nodes).toEqual({ web_site: 'danger', attacker: 'danger', database: 'danger' });
+    expect(statuses.slots).toEqual({ query_gate: 'danger' });
+    const impact = getStepImpact(sqlInjection, state, 'arrived');
+    expect(impact?.shakenNodeIds).toEqual(['database']);
+    expect(impact?.shakenSlotIds).toEqual(['query_gate']);
+  });
+
+  it('どのステップで被害にしないかはデータ（steps[].harmOnArrival）だけで決まる', () => {
+    const harmless = toScenario(
+      createPhishingInputWith((draft) => {
+        draft.steps[0].harmOnArrival = false;
+      }),
+    );
+    const afterFirst = createInitialPlayerState();
+    expect(getStageStatuses(harmless, afterFirst, 'arrived').nodes.employee).toBe('normal');
+    expect(getStepImpact(harmless, afterFirst, 'arrived')).toBeNull();
+    // 印の無いステップ2（社員のPC → 攻撃者）では、今までどおり社員のPCが被害になる
+    expect(getStageStatuses(harmless, run(harmless, [NEXT]), 'arrived').nodes.employee).toBe('danger');
+    // 印の無い元のシナリオでは、ステップ1で社員のPCが被害になる
+    expect(getStageStatuses(scenario, afterFirst, 'arrived').nodes.employee).toBe('danger');
+  });
+});
+
 describe('ステップの初めのしぐさ（getStepGesture）', () => {
   it('gesture のあるステップ（偽のログイン画面への入力）では、出発するノード（社員のPC）に出す', () => {
     const state = run(scenario, [NEXT]);
