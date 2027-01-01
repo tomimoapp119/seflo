@@ -29,7 +29,7 @@
 | **ITAC-03** | 例外の扱い | 例外で白い画面になる、原因が分からない | ErrorBoundary・`window` の `error` / `unhandledrejection`・読み込み処理の try/catch の3層で捕捉し、フォールバック画面と構造化ログを出す（ADR-010） | `src/main.tsx`・`src/components/errors/`・`src/utils/errorReporting.ts` | 単体テスト、ブラウザでの確認（2026-12-31） | `実装済` |
 | **ITAC-04** | XSS 対策 | シナリオ由来の文字列による XSS | (1) React の標準エスケープで描画し、`dangerouslySetInnerHTML` を使わない (2) 2層目として、CSP で読み込みを同じ置き場所だけに絞り、インラインの script・style・`eval` の類を許さない（ADR-014） | 全コンポーネント・`public/_headers` | 画面のテスト（HTML として解釈しないこと）・`tests/config/securityHeaders.test.ts`・CI の `Verify security headers file in dist`・ヘッダーを付けた通し操作で違反 0 件（2027-01-01） | `実装済` |
 | **ITAC-05** | 認証・課金・DB アクセス | — | 認証・課金・データベースを持たない | — | — | `対象外` |
-| **ITAC-06** | 外部通信 | SSRF・意図しない外部送信 | 外部へ通信しない。Webフォント・CDN・解析も使わない。CSP（`connect-src 'self'` など）で、外部への通信をブラウザにも止めさせる。配信元が付ける NEL（読み込みの失敗を Cloudflare へ報告させる頼み）を取り消す（ADR-014） | ADR-001・ADR-014 | 本番ビルドの通し操作で外部への通信 0 件（2026-12-31・2027-01-01）。外部への `fetch` が CSP で止まることを確認（2027-01-01） | `実装済`（NEL の取り消しの効果は公開後に確認） |
+| **ITAC-06** | 外部通信 | SSRF・意図しない外部送信 | 外部へ通信しない。Webフォント・CDN・解析も使わない。CSP（`connect-src 'self'` など）で、外部への通信をブラウザにも止めさせる。配信元が付ける NEL（読み込みの失敗を Cloudflare へ報告させる頼み）を取り消す（ADR-014） | ADR-001・ADR-014 | 本番ビルドの通し操作で外部への通信 0 件（2026-12-31・2027-01-01）。外部への `fetch` が CSP で止まることを確認（2027-01-01）。本番の応答で NEL が `{"max_age":0}` だけになり、Report-To が付かないことを確認（2027-01-01） | `実装済` |
 | **ITAC-09** | 画面の埋め込み | ほかのサイトが Seflo を枠（iframe）に入れ、見た目を重ねて押させる（クリックジャッキング） | CSP の `frame-ancestors 'none'` と `X-Frame-Options: DENY` で、どのサイトの枠にも入れさせない（ADR-014） | `public/_headers` | `tests/config/securityHeaders.test.ts`・別の置き場所から枠で開くと止まることを確認（2027-01-01） | `実装済` |
 | **ITAC-07** | AI の安全性 | — | 生成 AI を使わない | 03 API・AI | — | `対象外` |
 | **ITAC-08** | 広告ポリシー | — | 広告を持たない | 01 事業・料金 | — | `対象外` |
