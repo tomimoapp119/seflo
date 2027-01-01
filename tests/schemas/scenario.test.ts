@@ -450,6 +450,10 @@ describe('parseScenario：防げた理由の説明（defenseOptions[].explainer�
     expect(explainer?.gates).toHaveLength(2);
     expect(explainer?.points).toHaveLength(4);
     expect(explainer?.caution).toContain('MFAでも防げません');
+    // 気を付けることの詳しい説明（中継型の手口の4段階と、パスキーの一文）
+    expect(explainer?.cautionDetail?.summary).toBe('なぜMFAでも防げないことがあるの？');
+    expect(explainer?.cautionDetail?.steps).toHaveLength(4);
+    expect(explainer?.cautionDetail?.note).toContain('パスキー');
   });
 
   it('explainer と caution は省略できる', () => {
@@ -464,9 +468,68 @@ describe('parseScenario：防げた理由の説明（defenseOptions[].explainer�
       parseScenario(
         createPhishingInputWith((draft) => {
           delete draft.defenseOptions[0].explainer.caution;
+          delete draft.defenseOptions[0].explainer.cautionDetail;
         }),
       ).ok,
     ).toBe(true);
+    // 詳しい説明だけを省くこと、最後の一文を省くこともできる
+    expect(
+      parseScenario(
+        createPhishingInputWith((draft) => {
+          delete draft.defenseOptions[0].explainer.cautionDetail;
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(
+      parseScenario(
+        createPhishingInputWith((draft) => {
+          delete draft.defenseOptions[0].explainer.cautionDetail.note;
+        }),
+      ).ok,
+    ).toBe(true);
+  });
+
+  it('気を付けること（caution）が無いのに、詳しい説明（cautionDetail）だけを書くと拒否する（置き場所が無いため）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        delete draft.defenseOptions[0].explainer.caution;
+      }),
+      'defenseOptions.0.explainer.cautionDetail',
+    );
+  });
+
+  it('詳しい説明の見出し・段階・最後の一文の長さと、段階の件数の上限を超えると拒否する', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.cautionDetail.summary = 'あ'.repeat(TEXT_LIMITS.cautionDetailSummary + 1);
+      }),
+      'defenseOptions.0.explainer.cautionDetail.summary',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.cautionDetail.steps[0].text = 'あ'.repeat(TEXT_LIMITS.pointText + 1);
+      }),
+      'defenseOptions.0.explainer.cautionDetail.steps.0.text',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.cautionDetail.note = 'あ'.repeat(TEXT_LIMITS.cautionDetailNote + 1);
+      }),
+      'defenseOptions.0.explainer.cautionDetail.note',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        const steps = draft.defenseOptions[0].explainer.cautionDetail.steps;
+        steps.push(structuredClone(steps[0]));
+      }),
+      'defenseOptions.0.explainer.cautionDetail.steps',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].explainer.cautionDetail.steps = [];
+      }),
+      'defenseOptions.0.explainer.cautionDetail.steps',
+    );
   });
 
   it('正解ではないパーツに書いた説明を拒否する（成功したときにしか出さないため、表示されない）', () => {

@@ -356,6 +356,10 @@ describe('防げた理由の説明（なぜ MFA で防げたのか）', () => {
     const gates = within(within(panel as HTMLElement).getByRole('list', { name: '攻撃者が通る関門' })).getAllByRole('listitem');
     expect(gates.map((gate) => gate.getAttribute('data-gate'))).toEqual(['pass', 'stop']);
     expect(within(panel as HTMLElement).getByText(/本人の承認ごと盗まれ、MFAでも防げません。/)).toBeInTheDocument();
+    // なぜ防げないことがあるのかの詳しい説明は、はじめは閉じた欄に入れる（ADR-012 の改訂）
+    const detail = (panel as HTMLElement).querySelector('details[data-caution-detail]');
+    expect(detail).not.toHaveAttribute('open');
+    expect(detail).toHaveTextContent('なぜMFAでも防げないことがあるの？');
     // 長い説明を読み上げの通知（結果パネル）に含めない
     expect(screen.getByRole('status')).not.toContainElement(panel);
   });

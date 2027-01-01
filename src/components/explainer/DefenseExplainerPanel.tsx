@@ -10,6 +10,9 @@ import { NumberBadge } from '../ui/NumberBadge.tsx';
  *   「前の関門は通ってしまうが、最後の関門で止まる」様子と、止まる理由を番号付きで見せる（ADR-012）
  * - 関門は、通ってしまう＝赤の破線、止まる＝緑の実線と文字の札で描く（ステージと同じく、攻撃は破線・防御は実線。色だけに頼らない）
  * - 「それでも気を付けること」を添え、防御が万能だと誤解させない
+ * - 気を付けることの詳しい説明（cautionDetail）は、はじめは閉じた欄（details）に入れる。初心者の確認で長さは
+ *   「ちょうどよい」だったため、いつも開いてページを長くせず、「なぜ？」と思った人だけが開けるようにする。
+ *   段階は攻撃の手順なので、手口のふりかえりと同じ赤い番号の印で並べる（ADR-012 の改訂）
  * - 結果パネル（role="status"）の外に置く。長い説明を読み上げの通知に含めないため
  * - 中身はシナリオ JSON（defenseOptions[].explainer）だけから取り、プレーンテキストで描く
  */
@@ -92,6 +95,24 @@ export function DefenseExplainerPanel({ explanation }: { explanation: DefenseExp
           <span className="font-bold text-amber-900">それでも気を付けること：</span>
           {explainer.caution}
         </p>
+      )}
+      {explainer.caution && explainer.cautionDetail && (
+        <details className="rounded-lg border border-amber-700 bg-white px-3 py-2 text-sm text-slate-900" data-caution-detail="true">
+          <summary className="cursor-pointer font-bold text-amber-900 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
+            {explainer.cautionDetail.summary}
+          </summary>
+          <ol aria-label="この手口の流れ" className="mt-2 flex flex-col gap-3">
+            {explainer.cautionDetail.steps.map((step, index) => (
+              <li key={index} className="flex items-start gap-2">
+                <NumberBadge number={index + 1} tone="danger" srLabel="段階" />
+                <p className="leading-relaxed">
+                  <span className="font-bold">{step.label}</span>：{step.text}
+                </p>
+              </li>
+            ))}
+          </ol>
+          {explainer.cautionDetail.note && <p className="mt-3 leading-relaxed">{explainer.cautionDetail.note}</p>}
+        </details>
       )}
     </section>
   );

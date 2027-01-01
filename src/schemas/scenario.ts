@@ -30,6 +30,9 @@ export const TEXT_LIMITS = {
   mailUrl: 80,
   /** 防げた理由の説明（defenseOptions[].explainer）：気を付けること */
   explainerCaution: 100,
+  /** 気を付けることの詳しい説明（開け閉めできる欄）：見出しと、最後に添える一文 */
+  cautionDetailSummary: 40,
+  cautionDetailNote: 100,
 } as const;
 
 /** 件数の上限（スマホ縦並びでの表示量と、不正に巨大なデータの読み込みを抑えるため） */
@@ -43,6 +46,8 @@ export const COUNT_LIMITS = {
   /** 防げた理由の説明。関門は最後の1つで止まる形にし、理由と同じく 4 件までにする */
   explainerGates: { min: 1, max: 4 },
   explainerPoints: { min: 1, max: 4 },
+  /** 気を付けることの詳しい説明の段階。理由と同じく 4 件までにする */
+  cautionDetailSteps: { min: 1, max: 4 },
 } as const;
 
 /**
@@ -93,6 +98,23 @@ const explanationPointShape = {
 const explainerGateSchema = z.strictObject(explanationPointShape);
 
 /**
+ * 気を付けることの詳しい説明（はじめは閉じておき、押すと開く欄）
+ * 設計意図: 「なぜ防げないことがあるのか」を、知識がない人でも分かるよう段階に分けて見せる。
+ * いつも開いておくと成功したあとのページが長くなるため、疑問を持った人だけが開ける形にする（ADR-012 の改訂）
+ */
+const cautionDetailSchema = z.strictObject({
+  /** 開け閉めの見出し（例：なぜMFAでも防げないことがあるの？） */
+  summary: textSchema(TEXT_LIMITS.cautionDetailSummary),
+  /** 攻撃の段階（番号付きで、手口と同じ赤い印で並べる） */
+  steps: z
+    .array(z.strictObject(explanationPointShape))
+    .min(COUNT_LIMITS.cautionDetailSteps.min)
+    .max(COUNT_LIMITS.cautionDetailSteps.max),
+  /** 最後に添える一文（例：それでも止められる方式） */
+  note: textSchema(TEXT_LIMITS.cautionDetailNote).optional(),
+});
+
+/**
  * 防げた理由の説明（検証で防御に成功したときだけ、結果パネルの下に出す）
  * 設計意図: 誤答のときに出すと答えが分かるため、成功したときだけ出す。そのため防御パーツの名前を書いてよい（ADR-012）
  */
@@ -104,6 +126,8 @@ const defenseExplainerSchema = z.strictObject({
     .max(COUNT_LIMITS.explainerPoints.max),
   /** それでも気を付けること（防御が万能だと誤解させないための注意） */
   caution: textSchema(TEXT_LIMITS.explainerCaution).optional(),
+  /** 気を付けることの詳しい説明（caution があるときだけ書ける） */
+  cautionDetail: cautionDetailSchema.optional(),
 });
 
 const defenseOptionSchema = z.strictObject({
@@ -307,6 +331,13 @@ export const scenarioSchema = z
         addIssue(
           ['defenseOptions', index, 'explainer'],
           `「${option.id}」はどのスロットの正解でもないため、explainer は表示されません（正解のパーツに書いてください）`,
+        );
+      }
+      // 詳しい説明は「気を付けること」の続きとして出すため、本体が無いと置き場所が無い
+      if (option.explainer?.cautionDetail !== undefined && option.explainer.caution === undefined) {
+        addIssue(
+          ['defenseOptions', index, 'explainer', 'cautionDetail'],
+          'caution が無いため、cautionDetail は表示されません（caution も書いてください）',
         );
       }
     });
