@@ -294,6 +294,56 @@ describe('検証：正解（MFA）', () => {
   });
 });
 
+describe('結果パネルを画面に入れる', () => {
+  // 初心者による確認で「スクロールしないと見えない部分に気づきづらい」と指摘されたため、出たときに画面へ入れる（ADR-012 の改訂）
+  const originalScrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  let scrollIntoView: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true, writable: true });
+  });
+  afterEach(() => {
+    if (originalScrollIntoView) Object.defineProperty(Element.prototype, 'scrollIntoView', originalScrollIntoView);
+    else delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  /** 結果パネルに対して呼ばれた scrollIntoView の引数（手口のふりかえりの分は除く） */
+  const resultScrollCalls = (panel: HTMLElement) =>
+    scrollIntoView.mock.calls.filter((_, index) => scrollIntoView.mock.contexts[index] === panel).map(([options]) => options);
+
+  it('正解で防いだとき、フォーカスが「進む」に残っていても結果パネルを画面に入れる', async () => {
+    render(<App />);
+    verifyWith(/多要素認証（MFA）/);
+    const result = await screen.findByRole('status');
+    // スクロールは描画のあとの effect で呼ぶため、呼ばれるまで待つ
+    await waitFor(() => expect(resultScrollCalls(result)).toEqual([{ behavior: 'smooth', block: 'nearest' }]));
+  });
+
+  it('誤答のときも画面に入れ、再挑戦して検証し直すと、新しい結果でもう一度入れる', async () => {
+    render(<App />);
+    verifyWith(/定期的なパスワード変更/);
+    const first = await screen.findByRole('status');
+    await waitFor(() => expect(resultScrollCalls(first)).toHaveLength(1));
+
+    click('再挑戦');
+    fireEvent.click(screen.getByRole('radio', { name: /多要素認証（MFA）/ }));
+    click('防御を検証');
+    click('進む');
+    click('進む');
+    const second = await screen.findByRole('status');
+    expect(second).toHaveTextContent('防御成功');
+    await waitFor(() => expect(resultScrollCalls(second)).toHaveLength(1));
+  });
+
+  it('動きを減らす設定では、なめらかなスクロールをせずに画面へ入れる', async () => {
+    mockMediaQueries({ [REDUCED_MOTION_QUERY]: true });
+    render(<App />);
+    verifyWith(/多要素認証（MFA）/);
+    const result = await screen.findByRole('status');
+    await waitFor(() => expect(resultScrollCalls(result)).toEqual([{ behavior: 'auto', block: 'nearest' }]));
+  });
+});
+
 describe('防げた理由の説明（なぜ MFA で防げたのか）', () => {
   const explainerPanel = () => screen.queryByRole('region', { name: 'なぜ多要素認証（MFA）で防げたのか' });
 
@@ -305,7 +355,7 @@ describe('防げた理由の説明（なぜ MFA で防げたのか）', () => {
     expect(panel).not.toBeNull();
     const gates = within(within(panel as HTMLElement).getByRole('list', { name: '攻撃者が通る関門' })).getAllByRole('listitem');
     expect(gates.map((gate) => gate.getAttribute('data-gate'))).toEqual(['pass', 'stop']);
-    expect(within(panel as HTMLElement).getByText(/心当たりのない通知は、何度届いても承認しないでください。/)).toBeInTheDocument();
+    expect(within(panel as HTMLElement).getByText(/本人の承認ごと盗まれ、MFAでも防げません。/)).toBeInTheDocument();
     // 長い説明を読み上げの通知（結果パネル）に含めない
     expect(screen.getByRole('status')).not.toContainElement(panel);
   });

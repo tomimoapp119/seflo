@@ -11,7 +11,7 @@
 ## 技術スタック・開発フェーズ
 - React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
 - テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
-- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 1**（開発・個人検証）。Step 4 完了（MVP 完成）、次は公開前ゲート（[DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) の Stage 2）
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。次は Phase 2 の候補（GitHub の Issue #4〜#6）
 
 ## 主なファイル
 - `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）

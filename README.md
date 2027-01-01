@@ -56,9 +56,9 @@ npm audit --omit=dev --audit-level=high
 - [x] **追加**：手口のふりかえり「なぜ引っかかってしまうのか」（偽メールの見本・例示用ドメインの検査・解説文の書き直し：ADR-011）
 - [x] **追加**：防げた理由「なぜ MFA で防げたのか」（関門の図・理由・気を付けること。成功したときだけ：ADR-012。テスト計417件）
 
-- [ ] **Stage 2（公開前ゲート）**：「情報を収集・送信しない」旨のフッター（LEGAL-02）・問題報告の窓口（GitHub の Issue とテンプレート）・二要素認証・`main` のブランチ保護・Cloudflare Pages での公開（https://seflo.pages.dev ）・ロールバックの試行まで完了（テスト計420件）。残りは初心者による確認
+- [x] **Stage 2（公開前ゲート）**：「情報を収集・送信しない」旨のフッター（LEGAL-02）・問題報告の窓口（GitHub の Issue とテンプレート）・二要素認証・`main` のブランチ保護・Cloudflare Pages での公開（https://seflo.pages.dev ）・ロールバックの試行・初心者による確認まで完了。確認の結果で、防げた理由の言い過ぎを直し（ADR-012 の改訂）、結果パネルを画面に入れるようにした（テスト計423件）
 
-次は公開前ゲート（Stage 2）の残り：[DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) の未完了の項目。
+次は Phase 2 の候補（[GitHub の Issue](https://github.com/tomimoapp119/seflo/issues)：演出のしぐさ・送信元の認証・中継型のフィッシング）。
 
 各 Step の依頼内容は [seflo_ai.md](seflo_ai.md) にあります（要件定義書と食い違う場合は要件定義書を優先）。
 

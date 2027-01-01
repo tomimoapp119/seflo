@@ -26,8 +26,8 @@
 | ロールバック（前のデプロイへ戻す）を一度試す | ITGC-08 | [x] 2027-01-01 本番を `3dc11613`（`7c2b67e`）から `a4bfc3f9`（`58f6778`）へ戻し、`3dc11613` へ戻し直した（所有者が管理画面で確認）。記録は [01 運用手順](docs/maintenance/01_operations_runbook.md) の 6 |
 | 「情報を収集・送信しない」旨の表示を置く（画面の下部やリポジトリの README 等） | LEGAL-02 | [x] 画面下部のフッター（`AppFooter`：メイン画面・エラー画面）と README の「情報の扱い」 |
 | 問題報告の窓口を決め、エラー画面の案内と [09 問い合わせ対応](docs/maintenance/09_customer_support_playbook.md) に書く | ITGC-08 | [x] GitHub の Issue（公開リポジトリ・`.github/ISSUE_TEMPLATE/bug_report.yml`）。URL は `src/config/support.ts` の `ISSUES_URL` に設定済み |
-| 情シスの初心者 1〜2 人に（観点は [docs/beginner_review_notes.md](docs/beginner_review_notes.md)）、解説文を読まずに動きだけを見てもらい、「何が起きたか」が伝わるか確かめる（要件定義書 6 の最後の項目の利用者による確認） | — | [ ] |
-| 同じ初心者に、手口のふりかえり「なぜ引っかかってしまうのか」と防げた理由「なぜ MFA で防げたのか」に気付けるか・長すぎないか・仕組みを実感できたかを聞く（ADR-011 / ADR-012 の再評価トリガー） | — | [ ] |
+| 情シスの初心者 1〜2 人に（観点は [docs/beginner_review_notes.md](docs/beginner_review_notes.md)）、解説文を読まずに動きだけを見てもらい、「何が起きたか」が伝わるか確かめる（要件定義書 6 の最後の項目の利用者による確認） | — | [x] 2027-01-01 1人が確認。しぐさの不足・状態は「なんとなく」→ [Issue #4](https://github.com/tomimoapp119/seflo/issues/4)。スクロールの指摘は結果パネルを画面に入れるよう修正（[確認メモ](docs/beginner_review_notes.md) の結果） |
+| 同じ初心者に、手口のふりかえり「なぜ引っかかってしまうのか」と防げた理由「なぜ MFA で防げたのか」に気付けるか・長すぎないか・仕組みを実感できたかを聞く（ADR-011 / ADR-012 の再評価トリガー） | — | [x] 2027-01-01 手口のふりかえりは気付けた・長さはちょうどよい。防げた理由は説明できたが MFA を万能と誤解 → ADR-012 を改訂し、気を付けることを直した |
 | GitHub の利用上限（spending limit）が $0 のままであることを確かめる | ITGC-08 | [x] 2026-12-31 $0（所有者が確認） |
 
 ## Stage 3：一般公開・有料課金
