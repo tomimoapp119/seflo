@@ -44,6 +44,20 @@ const slotButton = () => screen.getByRole('button', { name: /^防御スロット
 const stage = () => screen.getByRole('region', { name: /ステージ/ });
 const caption = () => within(screen.getByRole('region', { name: '再生コントロールと解説' })).getByText(/./, { selector: 'p[aria-live]' });
 
+/**
+ * クリアの記録が保存されるのを待って確かめる
+ * 設計意図: 記録は、結果パネルを描いた後の effect（MainScreen の onCleared）で保存される。結果パネルが出た直後に
+ * 読むと、遅い環境（CI）では保存の前に読んでしまい、たまに落ちる。描画のあとの effect の結果なので waitFor で待つ
+ */
+async function expectClearedRecord(scenarioId: string) {
+  await waitFor(() =>
+    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      clearedScenarioIds: [scenarioId],
+    }),
+  );
+}
+
 function renderWith(mutate: (draft: ScenarioDraft) => void) {
   const loadResult: ScenarioLoadResult = { scenarios: [toScenario(createPhishingInputWith(mutate))], errors: [] };
   return render(<App loadResult={loadResult} />);
@@ -722,10 +736,7 @@ describe('クリア済みバッジ（進捗の保存）', () => {
     verifyWith(/多要素認証（MFA）/);
     // 記録は結果パネルを出した後に行うため、バッジが出るまで待つ
     expect(await screen.findByText('クリア済み')).toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      clearedScenarioIds: ['phishing-mfa'],
-    });
+    await expectClearedRecord('phishing-mfa');
 
     unmount();
     render(<App loadResult={phishingOnly()} />);
@@ -1022,10 +1033,7 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
     expect(nodeButton('本物のサービス')).toHaveAttribute('data-status', 'protected');
     expect(nodeButton('偽サイト')).toHaveAttribute('data-status', 'protected');
     expect(screen.getByRole('heading', { name: 'なぜパスキーで防げたのか' })).toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      clearedScenarioIds: ['relay-phishing-passkey'],
-    });
+    await expectClearedRecord('relay-phishing-passkey');
 
     fireEvent.click(screen.getByRole('link', { name: 'シナリオ一覧' }));
     await waitFor(() =>
@@ -1184,10 +1192,7 @@ describe('同梱のシナリオ：差出人を偽るメールと送信元の認�
     expect(detail).not.toHaveAttribute('open');
     expect(detail).toHaveTextContent('なぜ送信元の認証でも気を付けるの？');
     expect(document.querySelector('details[data-failure-detail]')).toBeNull();
-    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      clearedScenarioIds: ['spoofed-sender-auth'],
-    });
+    await expectClearedRecord('spoofed-sender-auth');
   });
 
   it('誤答で1つ目をすり抜けても、振込を見るまでは結果を出さない', async () => {
@@ -1320,10 +1325,7 @@ describe('同梱のシナリオ：偽の Wi-Fi の盗み見と通信の暗号化
     expect(detail).not.toHaveAttribute('open');
     expect(detail).toHaveTextContent('なぜ暗号化されていても気を付けるの？');
     expect(document.querySelector('details[data-failure-detail]')).toBeNull();
-    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      clearedScenarioIds: ['fake-wifi-tls'],
-    });
+    await expectClearedRecord('fake-wifi-tls');
   });
 
   it('誤答で1つ目をすり抜けても、持ち出しを見るまでは結果を出さない', async () => {
@@ -1455,10 +1457,7 @@ describe('同梱のシナリオ：SQLインジェクションとプレースホ�
     expect(detail).toHaveTextContent('WAF（Web アプリケーションファイアウォール）');
     expect(detail).toHaveTextContent('書き方を直すことの代わりにはなりません');
     expect(document.querySelector('details[data-failure-detail]')).toBeNull();
-    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      clearedScenarioIds: ['sql-injection-placeholder'],
-    });
+    await expectClearedRecord('sql-injection-placeholder');
   });
 
   it('誤答で2つ目をすり抜けても、抜き出しを見るまでは結果を出さない', async () => {
@@ -1615,10 +1614,7 @@ describe('同梱のシナリオ：ランサムウェアと切り離したバッ�
     expect(within(detail).getByText('バックアップがあれば、ほかの守りは要らないの？').tagName).toBe('SUMMARY');
     expect(within(detail).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
     expect(detail).toHaveTextContent('身代金を払っても、データが戻る保証はありません。');
-    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      clearedScenarioIds: ['ransomware-offline-backup'],
-    });
+    await expectClearedRecord('ransomware-offline-backup');
   });
 
   it.each([
