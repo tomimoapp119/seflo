@@ -8,6 +8,7 @@ import { EmployeePcIcon } from '../../src/components/icons/EmployeePcIcon.tsx';
 import { FakeLoginScreen } from '../../src/components/icons/FakeLoginScreen.tsx';
 import { FakeMailAsset } from '../../src/components/icons/FakeMailAsset.tsx';
 import { FakeSiteIcon } from '../../src/components/icons/FakeSiteIcon.tsx';
+import { FakeWifiIcon } from '../../src/components/icons/FakeWifiIcon.tsx';
 import { LeakedDataAsset } from '../../src/components/icons/LeakedDataAsset.tsx';
 import { MailServerIcon } from '../../src/components/icons/MailServerIcon.tsx';
 import { MfaShieldIcon } from '../../src/components/icons/MfaShieldIcon.tsx';
@@ -27,6 +28,7 @@ import { StolenSessionAsset } from '../../src/components/icons/StolenSessionAsse
 import { TlsEncryptionIcon } from '../../src/components/icons/TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from '../../src/components/icons/VaultServerIcon.tsx';
 import { VirusScanIcon } from '../../src/components/icons/VirusScanIcon.tsx';
+import { WifiKeyIcon } from '../../src/components/icons/WifiKeyIcon.tsx';
 import { PALETTE, PALETTE_COLORS } from '../../src/components/icons/palette.ts';
 import { ASSET_ICONS, DEFENSE_ICON_COMPONENTS, GESTURE_VISUALS, NODE_ICONS } from '../../src/components/icons/registry.ts';
 import { ICON_STATUSES, type GestureTail, type StatusIconProps } from '../../src/components/icons/types.ts';
@@ -46,6 +48,7 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['VaultServerIcon', VaultServerIcon],
   ['FakeSiteIcon', FakeSiteIcon],
   ['MailServerIcon', MailServerIcon],
+  ['FakeWifiIcon', FakeWifiIcon],
   ['FakeMailAsset', FakeMailAsset],
   ['StolenPasswordAsset', StolenPasswordAsset],
   ['LeakedDataAsset', LeakedDataAsset],
@@ -58,6 +61,7 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['SenderAuthIcon', SenderAuthIcon],
   ['VirusScanIcon', VirusScanIcon],
   ['TlsEncryptionIcon', TlsEncryptionIcon],
+  ['WifiKeyIcon', WifiKeyIcon],
 ];
 
 function renderSvg(element: ReactElement): SVGSVGElement {
@@ -203,6 +207,33 @@ describe('ノードの表情', () => {
     }
   });
 
+  it('偽の Wi-Fi は、ふだんはのぞく目を、攻撃中は読み取った伏せ字と写し取る破線を出し、阻止されると目を閉じる（ADR-018）', () => {
+    const normal = renderSvg(<FakeWifiIcon status="normal" />);
+    expect(normal.querySelector('[data-eye="open"]')).not.toBeNull();
+    expect(normal.querySelector('[data-copied]')).toBeNull();
+    const danger = renderSvg(<FakeWifiIcon status="danger" />);
+    expect(danger.querySelector('[data-copied]')?.querySelectorAll('circle')).toHaveLength(3);
+    expect(danger.querySelector('[data-copied] path')).toHaveAttribute('stroke-dasharray');
+    const blocked = renderSvg(<FakeWifiIcon status="protected" />);
+    expect(blocked.querySelector('[data-eye="closed"]')).not.toBeNull();
+    expect(blocked.querySelector('[data-eye="open"], [data-copied]')).toBeNull();
+    // 名前（SSID）などの文字は描かない
+    for (const status of ICON_STATUSES) {
+      expect(renderSvg(<FakeWifiIcon status={status} />).querySelector('text')).toBeNull();
+    }
+  });
+
+  it('鍵マークの付いた Wi-Fi は、電波と錠前で描き、暗号化（通り道の筒）と形で見分けられる（ADR-018）', () => {
+    const wifiKey = renderSvg(<WifiKeyIcon />);
+    expect(wifiKey.querySelector('[data-waves]')).not.toBeNull();
+    expect(wifiKey.querySelector('[data-wifi-lock]')).not.toBeNull();
+    expect(wifiKey.querySelector('[data-tunnel]')).toBeNull();
+    expect(renderSvg(<TlsEncryptionIcon />).querySelector('[data-waves]')).toBeNull();
+    for (const status of ICON_STATUSES) {
+      expect(renderSvg(<WifiKeyIcon status={status} />).querySelector('text')).toBeNull();
+    }
+  });
+
   it('送信元の認証・ウイルス検査・暗号化は、文字を使わず形で描く（証明の印・虫眼鏡の中の虫・通り道）', () => {
     expect(renderSvg(<SenderAuthIcon />).querySelector('[data-seal]')).not.toBeNull();
     expect(renderSvg(<VirusScanIcon />).querySelector('[data-virus]')).not.toBeNull();
@@ -221,6 +252,7 @@ describe('ノードの表情', () => {
       SenderAuthIcon,
       VirusScanIcon,
       TlsEncryptionIcon,
+      WifiKeyIcon,
     ]) {
       expect(renderSvg(<Icon status="danger" />).querySelector('[data-crack]')).not.toBeNull();
       expect(renderSvg(<Icon status="protected" />).querySelector('[data-glow]')).not.toBeNull();

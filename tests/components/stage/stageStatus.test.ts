@@ -6,6 +6,7 @@ import {
   type PlayerAction,
   type PlayerState,
 } from '../../../src/domain/scenarioPlayer.ts';
+import { loadBundledScenarios } from '../../../src/data/loadScenarios.ts';
 import type { Scenario } from '../../../src/schemas/scenario.ts';
 import {
   createPhishingInputWith,
@@ -275,6 +276,46 @@ describe('攻撃する側のノード（偽サイト：ADR-016）', () => {
     expect(statuses.nodes.fake).toBe('protected');
     expect(statuses.nodes.attacker).toBe('protected');
     expect(statuses.nodes.server).toBe('protected');
+  });
+});
+
+describe('防御スロットが攻撃する側のノードの手前にあるとき（偽の Wi-Fi：ADR-018）', () => {
+  /**
+   * 同梱の4つ目のシナリオ。勝敗を決めるステップ1は「社員のPC → 偽の Wi-Fi」で、届く先が攻撃する側のノード。
+   * 規則（ブロックされたら届いた先を protected にする）と、攻撃する側の規則（阻止された）が同じ見た目になることを確かめる
+   */
+  const fakeWifi = (() => {
+    const found = loadBundledScenarios().scenarios.find((item) => item.id === 'fake-wifi-tls');
+    if (!found) throw new Error('同梱のシナリオ fake-wifi-tls がありません');
+    return found;
+  })();
+
+  it('正解で止めると、偽の Wi-Fi と攻撃者は「阻止された」、送った側の社員のPCと業務システムは通常のまま', () => {
+    const state = verifyAt(fakeWifi, { eavesdrop_gate: 'tls_encryption' }, 0);
+    const statuses = getStageStatuses(fakeWifi, state, 'arrived');
+    expect(statuses.nodes).toEqual({
+      employee: 'normal',
+      attacker: 'protected',
+      fake_wifi: 'protected',
+      business_system: 'normal',
+    });
+    expect(statuses.slots).toEqual({ eavesdrop_gate: 'protected' });
+    expect(getStepImpact(fakeWifi, state, 'arrived')?.rings).toEqual([
+      { kind: 'blocked', target: { type: 'slot', id: 'eavesdrop_gate' } },
+    ]);
+  });
+
+  it('誤答ですり抜けると、送った側の社員のPCは被害になり、偽の Wi-Fi には被害の演出を出さない', () => {
+    const state = verifyAt(fakeWifi, { eavesdrop_gate: 'wifi_key' }, 0);
+    const statuses = getStageStatuses(fakeWifi, state, 'arrived');
+    expect(statuses.nodes.employee).toBe('danger');
+    expect(statuses.nodes.fake_wifi).toBe('danger');
+    expect(statuses.slots).toEqual({ eavesdrop_gate: 'danger' });
+    // 揺れと赤い輪は、突破されたスロットにだけ出す（偽の Wi-Fi は攻撃する側なので揺らさない）
+    const impact = getStepImpact(fakeWifi, state, 'arrived');
+    expect(impact?.shakenNodeIds).toEqual([]);
+    expect(impact?.shakenSlotIds).toEqual(['eavesdrop_gate']);
+    expect(impact?.rings).toEqual([{ kind: 'damaged', target: { type: 'slot', id: 'eavesdrop_gate' } }]);
   });
 });
 

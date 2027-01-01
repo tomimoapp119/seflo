@@ -25,8 +25,9 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  * 設計意図:
  * - 1つ目のシナリオ（フィッシングと MFA）のテストは、そのシナリオだけを読み込んだ結果で描く（phishingOnly）。
  *   同梱のシナリオが増えるとトップが一覧になるため、同梱のデータに頼らず、学習画面から始められるようにする。
- *   同梱のデータそのもの（一覧・2つ目・3つ目のシナリオ）は、末尾の describe で確かめる
- *   （3つ目は、勝敗を決めるステップが1つ目にある：ADR-017）
+ *   同梱のデータそのもの（一覧・2つ目〜4つ目のシナリオ）は、末尾の describe で確かめる
+ *   （3つ目は、勝敗を決めるステップが1つ目にある：ADR-017。4つ目は、防御スロットが攻撃する側のノード
+ *   （偽の Wi-Fi）の手前にあり、届いた先が「阻止された」になる：ADR-018）
  * - タイマーに頼らず、「進む」ボタンの手動操作で状態を進める（自動再生のタイマーはフックのテストで確かめる）
  * - Motion のアニメーションはテスト共通設定（tests/setup.ts）で即座に終わるため、到着後の状態は waitFor で待つ
  */
@@ -970,6 +971,7 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
       'フィッシング詐欺と多要素認証（MFA）',
       RELAY_TITLE,
       '差出人を偽るメールと送信元の認証',
+      '偽の Wi-Fi の盗み見と通信の暗号化',
     ]);
   });
 
@@ -1212,6 +1214,144 @@ describe('同梱のシナリオ：差出人を偽るメールと送信元の認�
     expect(within(details).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
     // 誤答で答えを見せない（正解のパーツの名前を出さない）
     expect(details).not.toHaveTextContent('送信元の認証');
+    expect(result.nextElementSibling).toBe(details);
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('同梱のシナリオ：偽の Wi-Fi の盗み見と通信の暗号化（ADR-018）', () => {
+  const TITLE = '偽の Wi-Fi の盗み見と通信の暗号化';
+  /** 攻撃の流れのステップ数（偽の Wi-Fi を通る → 攻撃者へ送る → 不正にログイン → 持ち出す） */
+  const STEPS = 4;
+  const TLS = /通信の暗号化（TLS）/;
+
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  /** 同梱のデータで開き、一覧から4つ目のシナリオを開く */
+  async function openFakeWifi() {
+    render(<App />);
+    fireEvent.click(screen.getByRole('link', { name: TITLE }));
+    await screen.findByRole('heading', { level: 2, name: TITLE });
+  }
+
+  /** 攻撃を最後まで見て防御配置へ進み、指定の防御で検証を始める（ステップ1のまま） */
+  function startVerifyWith(defense: RegExp) {
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    fireEvent.click(screen.getByRole('radio', { name: defense }));
+    click('防御を検証');
+  }
+
+  /** 指定の防御で検証し、再生できる最後のステップまで進める */
+  function verifyFakeWifiWith(defense: RegExp) {
+    startVerifyWith(defense);
+    for (let count = 0; count < STEPS; count += 1) {
+      const next = screen.getByRole('button', { name: '進む' });
+      if ((next as HTMLButtonElement).disabled) return;
+      fireEvent.click(next);
+    }
+    throw new Error('「進む」が押せなくならないまま、ステップの数を超えました');
+  }
+
+  it('攻撃は4ステップ：通信が偽の Wi-Fi を通り、盗み見た ID とパスワードで入られ、情報が持ち出される', async () => {
+    await openFakeWifi();
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    click('再生');
+    await waitFor(() => expect(stage().querySelector('[data-progress]')).toHaveAttribute('data-progress', 'arrived'));
+    // 着いた場面で止めて確かめる（自動再生で次のステップへ進ませない）
+    click('一時停止');
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    // ID とパスワードを盗み見られた社員のPCは被害。偽の Wi-Fi は攻撃する側なので、届いても揺れない（ADR-016）
+    expect(nodeButton('社員のPC')).toHaveAttribute('data-status', 'danger');
+    expect(nodeButton('偽の Wi-Fi')).toHaveAttribute('data-status', 'danger');
+    expect(stage().querySelector('[data-shake]')).toBeNull();
+    clickNext(1);
+    expect(caption()).toHaveTextContent('偽の Wi-Fi は、読み取った ID とパスワードを攻撃者へ送ります。');
+    clickNext(1);
+    await waitFor(() => expect(nodeButton('会社の業務システム')).toHaveAttribute('data-status', 'danger'));
+    clickNext(1);
+    expect(caption()).toHaveTextContent('業務システムに入っていた取引先や顧客の情報が、攻撃者に持ち出されてしまいます。');
+    expect(stage().querySelector('[data-asset="leaked_data"]')).not.toBeNull();
+    // 手口のふりかえりは、偽メールの見本を付けず、理由だけを並べる
+    const lure = await screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
+    expect(within(lure).getByText('攻撃者は、次のような手口でだまします。')).toBeInTheDocument();
+    expect(lure.querySelector('[data-lure-mail]')).toBeNull();
+    expect(within(lure).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('防御の選択肢は3つ（鍵マークの付いた Wi-Fi・定期的なパスワード変更・暗号化）', async () => {
+    await openFakeWifi();
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    for (const name of [/鍵マークの付いた Wi-Fi を選ぶ/, /定期的なパスワード変更/, TLS]) {
+      expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('暗号化：1つ目で止まり、偽の Wi-Fi は「阻止された」、社員のPCと業務システムは無事のまま成功の結果を出す', async () => {
+    await openFakeWifi();
+    startVerifyWith(TLS);
+    // 勝敗を決めるステップが1つ目なので、検証を始めた時点で再生できる最後のステップにいる
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
+    expect(caption()).toHaveTextContent('通信は暗号のまま！偽の Wi-Fi は、ID とパスワードを読めませんでした！');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御成功！シナリオクリア');
+    // 防御スロットが守るのは攻撃する側のノードの手前。届いた先（偽の Wi-Fi）と攻撃者は「阻止された」になる
+    expect(nodeButton('偽の Wi-Fi')).toHaveAttribute('data-status', 'protected');
+    expect(nodeButton('攻撃者')).toHaveAttribute('data-status', 'protected');
+    expect(slotButton()).toHaveAttribute('data-status', 'protected');
+    // 中身を読まれていないので、社員のPCは被害にならず、業務システムにも入られない
+    expect(nodeButton('社員のPC')).toHaveAttribute('data-status', 'normal');
+    expect(nodeButton('会社の業務システム')).toHaveAttribute('data-status', 'normal');
+    expect(stage().querySelector('[data-asset="leaked_data"]')).toBeNull();
+    const panel = screen.getByRole('region', { name: 'なぜ通信の暗号化（TLS）で防げたのか' });
+    const detail = panel.querySelector('details[data-caution-detail]');
+    expect(detail).not.toHaveAttribute('open');
+    expect(detail).toHaveTextContent('なぜ暗号化されていても気を付けるの？');
+    expect(document.querySelector('details[data-failure-detail]')).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      clearedScenarioIds: ['fake-wifi-tls'],
+    });
+  });
+
+  it('誤答で1つ目をすり抜けても、持ち出しを見るまでは結果を出さない', async () => {
+    await openFakeWifi();
+    startVerifyWith(/鍵マークの付いた Wi-Fi を選ぶ/);
+    expect(caption()).toHaveTextContent('この守りでは、偽の Wi-Fi の機器が中身をのぞけます。ID とパスワードが読まれます！');
+    await waitFor(() => expect(slotButton()).toHaveAttribute('data-status', 'danger'));
+    expect(nodeButton('社員のPC')).toHaveAttribute('data-status', 'danger');
+    expect(screen.getByRole('button', { name: '進む' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [/鍵マークの付いた Wi-Fi を選ぶ/, 'wifi_key', 'なぜ鍵マークの Wi-Fi でも盗まれたの？', '偽の Wi-Fi にも鍵マークは付けられます'],
+    [/定期的なパスワード変更/, 'password_change', 'なぜパスワードを変えていたのに入られたの？', 'その場ですぐに使います'],
+  ])('%s：持ち出しまで進み、失敗の結果とその理由、防げなかった理由の閉じた欄を出す', async (defense, optionId, summary, reason) => {
+    await openFakeWifi();
+    verifyFakeWifiWith(defense);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御失敗…攻撃を防げませんでした');
+    expect(result).toHaveTextContent(reason);
+    expect(slotButton()).toHaveAttribute('data-status', 'danger');
+    expect(nodeButton('会社の業務システム')).toHaveAttribute('data-status', 'danger');
+    expect(screen.queryByRole('heading', { name: /^なぜ.*で防げたのか$/ })).not.toBeInTheDocument();
+    const details = document.querySelector<HTMLElement>(`details[data-failure-detail="${optionId}"]`);
+    if (!details) throw new Error('防げなかった理由の欄がありません');
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText(summary).tagName).toBe('SUMMARY');
+    expect(within(details).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
+    // 誤答で答えを見せない（正解のパーツの名前を出さない）
+    expect(details).not.toHaveTextContent('通信の暗号化');
+    expect(details).not.toHaveTextContent('TLS');
     expect(result.nextElementSibling).toBe(details);
     expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
   });
