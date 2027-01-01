@@ -4,6 +4,7 @@ import { App } from '../../src/App.tsx';
 import { REDUCED_MOTION_QUERY, WIDE_SCREEN_QUERY } from '../../src/hooks/useMediaQuery.ts';
 import type { ScenarioLoadResult } from '../../src/data/loadScenarios.ts';
 import { PROGRESS_STORAGE_KEY } from '../../src/data/progressStorage.ts';
+import { APP_TITLE } from '../../src/navigation/appRoute.ts';
 import { createPhishingInputWith, toScenario, type ScenarioDraft } from '../fixtures/scenarioFixtures.ts';
 import { mockMediaQueries } from '../helpers/mediaQuery.ts';
 
@@ -17,7 +18,9 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  *       防げた理由の説明（成功したときだけ・誤答では出さない）/
  *       用語ポップアップ（Esc・フォーカスの戻り・プレーンテキスト）/ キー操作（Space・左右・ボタン上では無視）/
  *       横並び・縦並び / 動きを減らす設定 / クリア済みバッジ（進捗の保存・壊れた保存データ・保存できない環境）/
- *       読み込み失敗（エラー画面・シナリオが無いとき）
+ *       読み込み失敗（エラー画面・シナリオが無いとき）/
+ *       シナリオ一覧画面（1つだけなら飛ばす・並びと番号・クリア済みの目印・URL での切り替え・戻る・
+ *       見出しへのフォーカス・タブの題名・見つからないとき：ADR-015）
  *
  * 設計意図:
  * - タイマーに頼らず、「進む」ボタンの手動操作で状態を進める（自動再生のタイマーはフックのテストで確かめる）
@@ -783,5 +786,133 @@ describe('読み込み失敗・開発用画面', () => {
     window.location.hash = '#icons';
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'イラスト見本（開発用）' })).toBeInTheDocument();
+  });
+});
+
+describe('シナリオ一覧画面（ADR-015）', () => {
+  /** 同梱シナリオ（order 1）の後に並ぶ、2つ目のシナリオ */
+  const secondScenario = () =>
+    toScenario(
+      createPhishingInputWith((draft) => {
+        draft.id = 'second';
+        draft.title = '2つ目のシナリオ';
+        draft.description = '2つ目のシナリオの説明です。';
+        draft.order = 2;
+      }),
+    );
+  const twoScenarios = (): ScenarioLoadResult => ({
+    scenarios: [toScenario(createPhishingInputWith(() => {})), secondScenario()],
+    errors: [],
+  });
+  const listHeading = () => screen.getByRole('heading', { level: 2, name: 'シナリオを選ぶ' });
+  const card = (scenarioId: string) => document.querySelector<HTMLElement>(`[data-scenario-card="${scenarioId}"]`);
+  const openCard = (name: string) => fireEvent.click(screen.getByRole('link', { name }));
+
+  beforeEach(() => {
+    // jsdom には画面のスクロールが無いため差し替え、呼ばれたかだけを確かめる
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    document.title = '';
+  });
+
+  it('シナリオが1つだけのときは、一覧を飛ばして学習画面を開き、「シナリオ一覧」を出さない', () => {
+    render(<App />);
+    expect(screen.getByRole('heading', { level: 2, name: 'フィッシング詐欺と多要素認証（MFA）' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'シナリオを選ぶ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'シナリオ一覧' })).not.toBeInTheDocument();
+    expect(document.title).toBe(APP_TITLE);
+  });
+
+  it('シナリオが1つだけのとき、その URL で開き直しても画面は作り直さず、タブの題名だけシナリオ名にする', async () => {
+    render(<App />);
+    clickNext(1);
+    window.location.hash = '#/scenario/phishing-mfa';
+    await waitFor(() => expect(document.title).toBe('フィッシング詐欺と多要素認証（MFA）｜Seflo'));
+    // 再生の途中のまま（作り直していない）で、見出しへフォーカスも移さない
+    expect(screen.getByText('ステップ 2 / 4')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'フィッシング詐欺と多要素認証（MFA）' })).not.toHaveFocus();
+  });
+
+  it('2つ以上なら一覧を出し、並べた順に番号・シナリオ名・説明を出す', () => {
+    render(<App loadResult={twoScenarios()} />);
+    expect(listHeading()).toBeInTheDocument();
+    expect(screen.getByText('上から順に進めるのがおすすめです。')).toBeInTheDocument();
+
+    const items = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByRole('heading', { level: 3 })).toHaveTextContent('シナリオ1フィッシング詐欺と多要素認証（MFA）');
+    expect(within(items[1]!).getByRole('heading', { level: 3 })).toHaveTextContent('シナリオ22つ目のシナリオ');
+    expect(within(items[1]!).getByText('2つ目のシナリオの説明です。')).toBeInTheDocument();
+    // リンクの名前はシナリオ名だけ（番号や「はじめる」を読み上げで重ねない）
+    expect(within(items[0]!).getByRole('link')).toHaveAccessibleName('フィッシング詐欺と多要素認証（MFA）');
+    expect(within(items[0]!).getByRole('link')).toHaveAttribute('href', '#/scenario/phishing-mfa');
+    expect(document.title).toBe(APP_TITLE);
+  });
+
+  it('クリアしたシナリオのカードにだけ、クリア済みの目印を出す', () => {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ schemaVersion: 1, clearedScenarioIds: ['second'] }));
+    render(<App loadResult={twoScenarios()} />);
+    expect(within(card('second')!).getByText('クリア済み')).toBeInTheDocument();
+    expect(within(card('phishing-mfa')!).queryByText('クリア済み')).not.toBeInTheDocument();
+  });
+
+  it('カードを押すと学習画面が開き、先頭へスクロールして見出しへフォーカスを移し、タブの題名をシナリオ名にする', async () => {
+    render(<App loadResult={twoScenarios()} />);
+    openCard('2つ目のシナリオ');
+    const heading = await screen.findByRole('heading', { level: 2, name: '2つ目のシナリオ' });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(document.title).toBe('2つ目のシナリオ｜Seflo');
+    expect(screen.getByRole('link', { name: 'シナリオ一覧' })).toHaveAttribute('href', '#/');
+  });
+
+  it('「シナリオ一覧」で一覧へ戻り、一覧の見出しへフォーカスを移す', async () => {
+    render(<App loadResult={twoScenarios()} />);
+    openCard('2つ目のシナリオ');
+    fireEvent.click(await screen.findByRole('link', { name: 'シナリオ一覧' }));
+    await waitFor(() => expect(listHeading()).toHaveFocus());
+    expect(document.title).toBe(APP_TITLE);
+  });
+
+  it('ブラウザの「戻る」で一覧へ戻れる', async () => {
+    render(<App loadResult={twoScenarios()} />);
+    openCard('2つ目のシナリオ');
+    await screen.findByRole('heading', { level: 2, name: '2つ目のシナリオ' });
+    window.history.back();
+    await waitFor(() => expect(listHeading()).toHaveFocus());
+  });
+
+  it('学習画面でクリアしてから一覧へ戻ると、そのカードにクリア済みの目印が増えている', async () => {
+    render(<App loadResult={twoScenarios()} />);
+    expect(within(card('phishing-mfa')!).queryByText('クリア済み')).not.toBeInTheDocument();
+    openCard('フィッシング詐欺と多要素認証（MFA）');
+    await screen.findByRole('heading', { level: 2, name: 'フィッシング詐欺と多要素認証（MFA）' });
+    verifyWith(/多要素認証（MFA）/);
+    expect(await screen.findByText('クリア済み')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: 'シナリオ一覧' }));
+    await waitFor(() => expect(within(card('phishing-mfa')!).getByText('クリア済み')).toBeInTheDocument());
+    expect(within(card('second')!).queryByText('クリア済み')).not.toBeInTheDocument();
+  });
+
+  it('URL で直接開いた学習画面では、見出しへフォーカスを移さない（ふつうのページの読み込みと同じ）', () => {
+    window.location.hash = '#/scenario/second';
+    render(<App loadResult={twoScenarios()} />);
+    expect(screen.getByRole('heading', { level: 2, name: '2つ目のシナリオ' })).not.toHaveFocus();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    expect(document.title).toBe('2つ目のシナリオ｜Seflo');
+  });
+
+  it('見つからないシナリオの URL では、一覧に案内を添える。カードを選べば案内は消える', async () => {
+    window.location.hash = '#/scenario/nothing';
+    render(<App loadResult={twoScenarios()} />);
+    const notice = '指定されたシナリオが見つかりませんでした。下の一覧から選んでください。';
+    expect(listHeading()).toBeInTheDocument();
+    expect(screen.getByText(notice)).toBeInTheDocument();
+
+    openCard('2つ目のシナリオ');
+    await screen.findByRole('heading', { level: 2, name: '2つ目のシナリオ' });
+    fireEvent.click(screen.getByRole('link', { name: 'シナリオ一覧' }));
+    await waitFor(() => expect(listHeading()).toBeInTheDocument());
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
   });
 });

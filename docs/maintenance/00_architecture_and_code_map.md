@@ -9,6 +9,7 @@
 [利用者のブラウザ]
   ├─ 静的ファイル（HTML・JS・CSS・SVG）… 静的ホスティング（Cloudflare Pages 無料枠を想定）から配信
   ├─ 学習の進捗 … localStorage（seflo_progress_v1）
+  ├─ 開いている画面 … URL の # の後ろ（#/・#/scenario/<id>。サーバーへは送られない：ADR-015）
   └─ エラーの記録 … コンソールだけ
 外部への通信：なし（サーバー・DB・認証・解析・監視サービスを持たない：ADR-001 / ADR-002）
 配信の設定：public/_headers … CSP などのレスポンスヘッダー。外部の読み込み・通信・枠への埋め込みをブラウザに止めさせる（ADR-014）
@@ -19,13 +20,14 @@
 | 層 | 主なファイル | 責務 | 守ること |
 |---|---|---|---|
 | 入口 | `src/main.tsx` | 例外の捕捉の登録・ErrorBoundary・描画 | 例外は3層で捕捉（ADR-010） |
-| ルート | `src/App.tsx` | シナリオの読み込み結果で、学習画面かエラー画面を出す | — |
-| シナリオデータ | `src/data/scenarios/*.json`・`src/data/loadScenarios.ts` | 同梱 JSON を集めて検証する | 型の付いていない値として受け取り Zod で検証（ADR-003） |
+| ルート | `src/App.tsx` | URL の `#` と読み込み結果で、一覧・学習画面・エラー画面を出す。進捗（`useProgress`）を持ち、両方の画面へ配る。タブの題名と、切り替えたかどうか | 画面の状態を別に持たず、URL を元にする（ADR-015） |
+| 画面の切り替え | `src/navigation/appRoute.ts`・`src/hooks/useLocationHash.ts`・`src/hooks/useScreenEntryFocus.ts` | `#` の後ろの読み取り・出す画面の決め方・タブの題名（純粋関数）、`hashchange` の購読、切り替えた後の見出しへのフォーカス | シナリオが1つだけなら一覧を飛ばす。最初の画面ではフォーカスを動かさない（ADR-015） |
+| シナリオデータ | `src/data/scenarios/*.json`・`src/data/loadScenarios.ts` | 同梱 JSON を集めて検証し、`order` の順に並べる | 型の付いていない値として受け取り Zod で検証（ADR-003）。`id`・`order` はファイルをまたいで重複させない（ADR-015） |
 | スキーマ | `src/schemas/scenario.ts`・`src/schemas/zodConfig.ts` | シナリオの形・相互チェック・SVG がある値の一覧・見本に使えるドメインの検査（`isReservedExampleHost`）。Zod の全体の設定（文字列からコードを作らない `jitless`） | 値を足したら対応表（`registry.ts`）も足す。スキーマを作るファイルは先頭で `zodConfig.ts` を読み込む（ADR-014） |
 | 再生ロジック | `src/domain/scenarioPlayer.ts` | フェーズ・ステップの状態遷移（純粋な reducer）、勝敗・解説文・防げた理由を出すパーツのセレクター | タイマーを持たない。勝敗は保存せず計算（ADR-004 / ADR-007） |
-| フック | `src/hooks/useScenarioPlayer.ts`・`useProgress.ts`・`useMediaQuery.ts`・`usePlayerKeyboard.ts` | 自動再生のタイマー、進捗の読み書き、画面幅・動きの設定、キー操作 | `useScenarioPlayer` はタイマーだけ（ADR-004） |
+| フック | `src/hooks/useScenarioPlayer.ts`・`useProgress.ts`・`useMediaQuery.ts`・`usePlayerKeyboard.ts` | 自動再生のタイマー、進捗の読み書き（`App` から使う）、画面幅・動きの設定、キー操作 | `useScenarioPlayer` はタイマーだけ（ADR-004） |
 | 進捗 | `src/data/progressStorage.ts` | `localStorage` の読み書きと検証 | 例外を投げない。保存値をログに出さない（ADR-010） |
-| 画面 | `src/components/MainScreen.tsx` | 学習画面の組み立て。表示だけの状態（再生を始めたか・着いたか・演出が終わったか・ポップアップ） | 再生の状態は reducer に任せる（ADR-009） |
+| 画面 | `src/components/MainScreen.tsx`・`src/components/ScenarioListScreen.tsx` | 学習画面の組み立て。表示だけの状態（再生を始めたか・着いたか・演出が終わったか・ポップアップ）。シナリオ一覧（番号・シナリオ名・説明・クリア済みの目印） | 再生の状態は reducer に任せる（ADR-009）。クリアの記録は `App` から受け取る（ADR-015） |
 | ステージ | `src/components/stage/` | 座標の計算（`stageGeometry.ts`：弧・スロット・アセットの経路・しぐさの吹き出しの位置）、イラストの状態・演出・しぐさを出すかの規則（`stageStatus.ts`）、描画（しぐさの吹き出しは `StepGesture.tsx`） | 規則は純粋関数でテストする（ADR-009 / ADR-010 / ADR-013） |
 | 操作部品 | `src/components/controls/`・`layout/`・`ui/` | 再生バー・防御パーツの選択・結果パネル・ヘッダー・フッター（情報を集めない旨・窓口。URL は `src/config/support.ts`）・ボタンの見た目 | 活性はセレクターの結果をそのまま使う |
 | 手口のふりかえり | `src/components/lure/LurePanel.tsx` | 「なぜ引っかかってしまうのか」（偽メールの見本と番号付きの理由） | 中身はシナリオの `lure` だけ。押せる要素を作らない（ADR-011） |
@@ -43,18 +45,20 @@ JSON（unknown）─Zod─▶ Scenario ─▶ useScenarioPlayer（reducer＋タ�
 state ＋ 着いたか（Motion の onAnimationComplete）─▶ getStageStatuses / getStepImpact / getStepGesture ─▶ Stage の描画
                                                      │ 演出の輪が消えた
                                                      ▼
-                                 getVerifyResult ─▶ 結果パネル ─(成功)─▶ useProgress.markCleared ─▶ localStorage
+                                 getVerifyResult ─▶ 結果パネル ─(成功)─▶ onCleared ─▶ App の useProgress.markCleared ─▶ localStorage
+                                                                                   └─▶ 一覧のクリア済みの目印
 ```
 
 ## 4. テストの地図（`tests/`）
 
 | テスト | 確かめること |
 |---|---|
-| `schemas/scenario.test.ts`・`data/loadScenarios.test.ts` | シナリオの検証（相互参照・上限）、読み込みの失敗の扱い |
+| `schemas/scenario.test.ts`・`data/loadScenarios.test.ts` | シナリオの検証（相互参照・上限・`order`）、読み込みの失敗の扱い、`order` の順の並びと重複 |
+| `navigation/appRoute.test.ts` | `#` の読み取り、出す画面の決め方（1つだけなら一覧を飛ばす・見つからないとき）、切り替えとみなす単位、タブの題名（`index.html` と同じ） |
 | `domain/scenarioPlayer.test.ts`・`hooks/useScenarioPlayer.test.tsx` | 再生の状態遷移（境界値・割り込み）、判定、自動再生の時間 |
 | `components/stage/*.test.ts` | 座標（重なり・弾き返しの位置・しぐさの間の待ち・吹き出しがノード・名前・弧に重ならないこと）、イラストの状態・演出・しぐさを出すかの規則 |
 | `components/icons.test.tsx` | SVG の統一ルール（viewBox・線幅・パレット）、ファビコンとロゴの一致、しぐさの吹き出し（しっぽの向き・入力の動き・動きを減らす設定） |
 | `data/progressStorage.test.ts`・`hooks/useProgress.test.tsx` | 進捗の検証・破損データ・保存できない環境・別タブとの合流 |
 | `utils/*.test.ts`・`components/errors/*.test.tsx` | ログの切り詰め、例外の捕捉、エラー画面・ErrorBoundary |
 | `config/securityHeaders.test.ts` | `_headers` の書式と上限、CSP が緩んでいないこと、`index.html` にインラインの script・style が無いこと |
-| `app/App.test.tsx` | 画面の通し操作（3フェーズ・持ち出しのステップ・しぐさの吹き出し・ポップアップ・キー操作・横並び／縦並び・動きを減らす・バッジ・エラー画面） |
+| `app/App.test.tsx` | 画面の通し操作（3フェーズ・持ち出しのステップ・しぐさの吹き出し・ポップアップ・キー操作・横並び／縦並び・動きを減らす・バッジ・エラー画面・シナリオ一覧と切り替え・見出しへのフォーカス・タブの題名） |

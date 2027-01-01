@@ -1,8 +1,12 @@
 import { MotionConfig } from 'motion/react';
-import { Suspense, lazy, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { MainScreen } from './components/MainScreen.tsx';
+import { ScenarioListScreen } from './components/ScenarioListScreen.tsx';
 import { ErrorScreen } from './components/errors/ErrorScreen.tsx';
 import { loadBundledScenarios, type ScenarioLoadError, type ScenarioLoadResult } from './data/loadScenarios.ts';
+import { useLocationHash } from './hooks/useLocationHash.ts';
+import { useProgress } from './hooks/useProgress.ts';
+import { parseRoute, resolveScreen, screenKey, screenTitle } from './navigation/appRoute.ts';
 
 /**
  * アプリのルートコンポーネント
@@ -15,6 +19,9 @@ import { loadBundledScenarios, type ScenarioLoadError, type ScenarioLoadResult }
  *   Motion 側でも止める（アセットの移動は MainScreen が別途フェードに切り替える：要件定義書 4.3）
  * - 表示できるシナリオが無いときは、フォールバックのエラー画面を出す（要件定義書 3.5・6-1 の Error / Empty）。
  *   一部のシナリオだけが壊れている場合は、使えるシナリオで学習を続けられるようにする（壊れた分はコンソールに記録済み）
+ * - どの画面を出すかは URL の # の後ろだけで決める（src/navigation/appRoute.ts：ADR-015）。
+ *   シナリオが1つだけのときは一覧を飛ばして学習画面を出す
+ * - 進捗（クリアの記録）は App が持ち、一覧と学習画面へ配る。どちらの画面でも同じ記録を見せるため（ADR-010 の再評価トリガー）
  */
 const bundledScenarios = loadBundledScenarios();
 
@@ -33,20 +40,25 @@ const DevIconGallery = import.meta.env.DEV
   ? lazy(() => import('./components/dev/IconGallery.tsx').then((module) => ({ default: module.IconGallery })))
   : null;
 
-function subscribeHash(onChange: () => void) {
-  window.addEventListener('hashchange', onChange);
-  return () => window.removeEventListener('hashchange', onChange);
-}
-
-function useLocationHash(): string {
-  return useSyncExternalStore(subscribeHash, () => window.location.hash, () => '');
-}
-
 export function App({ loadResult = bundledScenarios }: { loadResult?: ScenarioLoadResult }) {
   const hash = useLocationHash();
-  const scenario = loadResult.scenarios[0];
+  const { isCleared, markCleared } = useProgress();
+  const screen = resolveScreen(parseRoute(hash), loadResult.scenarios, { allowIcons: DevIconGallery !== null });
 
-  if (DevIconGallery && hash === '#icons') {
+  // 画面が切り替わったか。ページを開いた最初の画面では見出しへフォーカスを移さず、切り替えた後だけ移す
+  // （描画中に前の値と比べて更新する React の定石。MainScreen の「着いたか」と同じ形）
+  const currentKey = screenKey(screen);
+  const [navigation, setNavigation] = useState({ key: currentKey, navigated: false });
+  if (navigation.key !== currentKey) setNavigation({ key: currentKey, navigated: true });
+  const focusHeadingOnMount = navigation.key === currentKey ? navigation.navigated : true;
+
+  // タブの題名。ブラウザの履歴・ブックマークで、どの画面かが分かるようにする
+  const title = screenTitle(screen);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  if (screen.kind === 'icons' && DevIconGallery) {
     return (
       <main className="mx-auto max-w-3xl p-6">
         <Suspense fallback={null}>
@@ -58,8 +70,22 @@ export function App({ loadResult = bundledScenarios }: { loadResult?: ScenarioLo
 
   return (
     <MotionConfig reducedMotion="user">
-      {scenario ? (
-        <MainScreen key={scenario.id} scenario={scenario} />
+      {screen.kind === 'scenario' ? (
+        <MainScreen
+          key={screen.scenario.id}
+          scenario={screen.scenario}
+          cleared={isCleared(screen.scenario.id)}
+          onCleared={markCleared}
+          showBackToList={loadResult.scenarios.length > 1}
+          focusHeadingOnMount={focusHeadingOnMount}
+        />
+      ) : screen.kind === 'list' ? (
+        <ScenarioListScreen
+          scenarios={loadResult.scenarios}
+          isCleared={isCleared}
+          notFound={screen.notFound}
+          focusHeadingOnMount={focusHeadingOnMount}
+        />
       ) : loadResult.errors.length > 0 ? (
         <ErrorScreen
           title="シナリオを読み込めませんでした"

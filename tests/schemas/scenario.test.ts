@@ -14,7 +14,8 @@ import {
  * 観点: 正常データ / 型・必須・未知キー / 範囲・文字数・件数の境界値 / ID の相互参照 / 正解の二重定義の整合 /
  *       手口のふりかえり（lure：省略・例示用ドメインの検査・見本の無い印・件数と文字数）/
  *       防げた理由の説明（explainer：省略・正解のパーツだけ・件数と文字数）/
- *       ステップの初めのしぐさ（gesture：省略・用意された値だけ）
+ *       ステップの初めのしぐさ（gesture：省略・用意された値だけ）/
+ *       一覧の並び順（order：必須・1 以上の整数。ファイルをまたいだ重複は読み込みのテストで確かめる）
  */
 
 /** 検証に失敗し、指定した場所のエラーが含まれることを確かめる */
@@ -187,6 +188,45 @@ describe('parseScenario：ステップの初めのしぐさ（steps[].gesture）
         draft.steps[2].gesture = '';
       }),
       'steps.2.gesture',
+    );
+  });
+});
+
+describe('parseScenario：一覧の並び順（order：ADR-015）', () => {
+  it('同梱シナリオは 1 番目に並ぶ', () => {
+    const result = parseScenario(createPhishingInput());
+    expect(result.ok && result.scenario.order).toBe(1);
+  });
+
+  it('間を空けた大きな値（10・20…）も受け入れる', () => {
+    const result = parseScenario(
+      createPhishingInputWith((draft) => {
+        draft.order = 20;
+      }),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it('order が無ければ拒否する（並びを書き忘れたシナリオを、ファイル名の順で黙って並べない）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        delete draft.order;
+      }),
+      'order',
+    );
+  });
+
+  it.each([
+    ['0', 0],
+    ['負の数', -1],
+    ['小数', 1.5],
+    ['文字列', '1'],
+  ])('order が %s なら拒否する', (_label, value) => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.order = value;
+      }),
+      'order',
     );
   });
 });
