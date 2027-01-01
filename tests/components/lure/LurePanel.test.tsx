@@ -8,6 +8,7 @@ import { createPhishingInput, createPhishingInputWith, toScenario } from '../../
  * 手口のふりかえり（LurePanel）のテスト
  *
  * 観点: 偽メールの見本の各欄 / アドレスの折り返し位置 / 見本の場所と説明を結ぶ番号の印 / 見本が無いとき /
+ *       リンクの無い見本（ADR-017）/
  *       押せる要素を作らないこと / プレーンテキストで描くこと
  */
 
@@ -78,6 +79,28 @@ describe('LurePanel：偽メールの見本', () => {
     render(<LurePanel lure={lure} />);
     expect(within(mailCard()).getByText('<b>太字</b><img src=x onerror=alert(1)>')).toBeInTheDocument();
     expect(panel().querySelector('b, img')).toBeNull();
+  });
+});
+
+describe('LurePanel：リンクの無い見本（文だけで頼むメール：ADR-017）', () => {
+  it('ボタンとリンク先の行を出さず、差出人・件名・本文と印、架空である旨は出す', () => {
+    const lure = toScenario(
+      createPhishingInputWith((draft) => {
+        delete draft.lure.mail.linkLabel;
+        delete draft.lure.mail.linkUrl;
+        delete draft.lure.points[2].target;
+      }),
+    ).lure as ScenarioLure;
+    render(<LurePanel lure={lure} />);
+    const card = within(mailCard());
+    expect(card.queryByText(/メールの中のボタン/)).not.toBeInTheDocument();
+    expect(card.queryByText(/^ボタンのリンク先/)).not.toBeInTheDocument();
+    expect(card.getByText('情報システム部')).toBeInTheDocument();
+    expect(card.getByText('【至急】本日中にパスワードの再設定をお願いします')).toBeInTheDocument();
+    expect(card.getByText(/説明のための架空のメールです/)).toBeInTheDocument();
+    // 印は、差出人（1）と件名（2）だけに付く
+    const marksInMail = [...mailCard().querySelectorAll('[data-mark]')].map((mark) => mark.getAttribute('data-mark'));
+    expect(marksInMail).toEqual(['1', '2']);
   });
 });
 

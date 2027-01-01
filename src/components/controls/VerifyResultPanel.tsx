@@ -55,7 +55,8 @@ export function VerifyResultPanel({ result, onRetry, onReplayAttack, reducedMoti
       data-outcome={result.outcome}
     >
       <h2 id="verify-result-heading" className={`text-lg font-bold ${isProtected ? 'text-emerald-800' : 'text-red-800'}`}>
-        {isProtected ? '防御成功！シナリオクリア' : '防御失敗…侵入されました'}
+        {/* 失敗の見出しは、どのシナリオの被害（侵入・振込など）にも当てはまる言い方にする（ADR-017） */}
+        {isProtected ? '防御成功！シナリオクリア' : '防御失敗…攻撃を防げませんでした'}
       </h2>
       <div>
         <h3 className="text-sm font-bold text-slate-900">{isProtected ? 'なぜ防げたのか' : 'なぜ防げなかったのか'}</h3>

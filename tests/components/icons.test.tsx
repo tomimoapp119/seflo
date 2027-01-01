@@ -9,19 +9,24 @@ import { FakeLoginScreen } from '../../src/components/icons/FakeLoginScreen.tsx'
 import { FakeMailAsset } from '../../src/components/icons/FakeMailAsset.tsx';
 import { FakeSiteIcon } from '../../src/components/icons/FakeSiteIcon.tsx';
 import { LeakedDataAsset } from '../../src/components/icons/LeakedDataAsset.tsx';
+import { MailServerIcon } from '../../src/components/icons/MailServerIcon.tsx';
 import { MfaShieldIcon } from '../../src/components/icons/MfaShieldIcon.tsx';
 import { OneTimeCodeIcon } from '../../src/components/icons/OneTimeCodeIcon.tsx';
 import { PasskeyIcon } from '../../src/components/icons/PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from '../../src/components/icons/PasswordRefreshIcon.tsx';
+import { PaymentAsset } from '../../src/components/icons/PaymentAsset.tsx';
 import {
   LOGO_FLOW_MAIN_PATH,
   LOGO_FLOW_SUB_PATH,
   LOGO_SHIELD_PATH,
   SefloLogo,
 } from '../../src/components/icons/SefloLogo.tsx';
+import { SenderAuthIcon } from '../../src/components/icons/SenderAuthIcon.tsx';
 import { StolenPasswordAsset } from '../../src/components/icons/StolenPasswordAsset.tsx';
 import { StolenSessionAsset } from '../../src/components/icons/StolenSessionAsset.tsx';
+import { TlsEncryptionIcon } from '../../src/components/icons/TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from '../../src/components/icons/VaultServerIcon.tsx';
+import { VirusScanIcon } from '../../src/components/icons/VirusScanIcon.tsx';
 import { PALETTE, PALETTE_COLORS } from '../../src/components/icons/palette.ts';
 import { ASSET_ICONS, DEFENSE_ICON_COMPONENTS, GESTURE_VISUALS, NODE_ICONS } from '../../src/components/icons/registry.ts';
 import { ICON_STATUSES, type GestureTail, type StatusIconProps } from '../../src/components/icons/types.ts';
@@ -40,14 +45,19 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['EmployeePcIcon', EmployeePcIcon],
   ['VaultServerIcon', VaultServerIcon],
   ['FakeSiteIcon', FakeSiteIcon],
+  ['MailServerIcon', MailServerIcon],
   ['FakeMailAsset', FakeMailAsset],
   ['StolenPasswordAsset', StolenPasswordAsset],
   ['LeakedDataAsset', LeakedDataAsset],
   ['StolenSessionAsset', StolenSessionAsset],
+  ['PaymentAsset', PaymentAsset],
   ['MfaShieldIcon', MfaShieldIcon],
   ['PasswordRefreshIcon', PasswordRefreshIcon],
   ['PasskeyIcon', PasskeyIcon],
   ['OneTimeCodeIcon', OneTimeCodeIcon],
+  ['SenderAuthIcon', SenderAuthIcon],
+  ['VirusScanIcon', VirusScanIcon],
+  ['TlsEncryptionIcon', TlsEncryptionIcon],
 ];
 
 function renderSvg(element: ReactElement): SVGSVGElement {
@@ -165,8 +175,53 @@ describe('ノードの表情', () => {
     expect(svg.querySelector('text')).toBeNull();
   });
 
+  it('会社のメールサーバーは、偽メールを通すと赤い封筒と送り出す破線を出し、ランプの色で状態を示す', () => {
+    const danger = renderSvg(<MailServerIcon status="danger" />);
+    expect(danger.querySelector('[data-mail="danger"] [data-mail-forward]')).not.toBeNull();
+    expect(danger.querySelector('[data-led="danger"]')).not.toBeNull();
+    for (const status of ['normal', 'protected'] as const) {
+      const svg = renderSvg(<MailServerIcon status={status} />);
+      expect(svg.querySelector(`[data-mail="${status}"]`)).not.toBeNull();
+      expect(svg.querySelector('[data-mail-forward]')).toBeNull();
+      expect(svg.querySelector(`[data-led="${status}"]`)).not.toBeNull();
+    }
+  });
+
+  it('振込のお金は、お札と硬貨で描き、文字と緑を使わない（攻撃者へ渡るものを安全の色にしない）', () => {
+    for (const status of ICON_STATUSES) {
+      const svg = renderSvg(<PaymentAsset status={status} />);
+      expect(svg.querySelector('[data-banknote]')).not.toBeNull();
+      expect(svg.querySelector('[data-coin]')).not.toBeNull();
+      expect(svg.querySelector('text')).toBeNull();
+      // 目印（盾）以外に緑を使わない
+      for (const element of svg.querySelectorAll('[fill], [stroke]')) {
+        if (element.closest('[data-badge]')) continue;
+        for (const name of ['fill', 'stroke']) {
+          expect([PALETTE.safe.fill, PALETTE.safe.line, PALETTE.safe.pale]).not.toContain(element.getAttribute(name));
+        }
+      }
+    }
+  });
+
+  it('送信元の認証・ウイルス検査・暗号化は、文字を使わず形で描く（証明の印・虫眼鏡の中の虫・通り道）', () => {
+    expect(renderSvg(<SenderAuthIcon />).querySelector('[data-seal]')).not.toBeNull();
+    expect(renderSvg(<VirusScanIcon />).querySelector('[data-virus]')).not.toBeNull();
+    expect(renderSvg(<TlsEncryptionIcon />).querySelector('[data-tunnel]')).not.toBeNull();
+    for (const Icon of [MailServerIcon, SenderAuthIcon, VirusScanIcon, TlsEncryptionIcon]) {
+      for (const status of ICON_STATUSES) expect(renderSvg(<Icon status={status} />).querySelector('text')).toBeNull();
+    }
+  });
+
   it('防御パーツは突破されるとひびが入り、作動中は光る', () => {
-    for (const Icon of [MfaShieldIcon, PasswordRefreshIcon, PasskeyIcon, OneTimeCodeIcon]) {
+    for (const Icon of [
+      MfaShieldIcon,
+      PasswordRefreshIcon,
+      PasskeyIcon,
+      OneTimeCodeIcon,
+      SenderAuthIcon,
+      VirusScanIcon,
+      TlsEncryptionIcon,
+    ]) {
       expect(renderSvg(<Icon status="danger" />).querySelector('[data-crack]')).not.toBeNull();
       expect(renderSvg(<Icon status="protected" />).querySelector('[data-glow]')).not.toBeNull();
       expect(renderSvg(<Icon status="normal" />).querySelector('[data-crack], [data-glow]')).toBeNull();

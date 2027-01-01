@@ -12,6 +12,8 @@ import { NumberBadge } from '../ui/NumberBadge.tsx';
  * - 見本のアドレス・リンク先はリンクにせず文字として出す（押して開ける要素を作らない）。中身はすべてプレーンテキストで描き、
  *   dangerouslySetInnerHTML は使わない
  * - 中身はシナリオ JSON（lure）から取る。防御パーツの名前や答えは書かない（スキーマの設計意図を参照）
+ * - リンクの無い見本（文だけで返信や振込を頼むメール：ADR-017）では、ボタンとリンク先の行を出さない。
+ *   無いものを空の枠で描くと、「押す先があるメール」だと誤って読まれるため
  */
 
 /** 見本の場所の呼び名（説明の行と、読み上げに使う） */
@@ -66,6 +68,10 @@ function Marks({ numbers }: { numbers: readonly number[] | undefined }) {
 
 /** 攻撃者が送ってくる偽メールの見本 */
 function LureMailCard({ mail, marks }: { mail: LureMail; marks: Partial<Record<LureTarget, number[]>> }) {
+  // スキーマが「2つとも書くか、2つとも書かないか」を保証しているが、型の上でも両方あるときだけ描く
+  const link =
+    mail.linkLabel !== undefined && mail.linkUrl !== undefined ? { label: mail.linkLabel, url: mail.linkUrl } : null;
+
   return (
     <figure className="flex min-w-0 flex-col gap-2 rounded-xl border-2 border-slate-300 bg-white p-3" data-lure-mail="true">
       <figcaption className="text-xs font-bold text-slate-700">届いたメール（見本）</figcaption>
@@ -92,19 +98,23 @@ function LureMailCard({ mail, marks }: { mail: LureMail; marks: Partial<Record<L
           <Marks numbers={marks.body} />
         </p>
         {/* メールの中のボタンの見た目だけを描く。押せる要素にはしない */}
-        <span className="rounded-md bg-blue-700 px-3 py-1.5 text-sm font-bold text-white select-none">
-          <span className="sr-only">メールの中のボタン：</span>
-          {mail.linkLabel}
-        </span>
+        {link && (
+          <span className="rounded-md bg-blue-700 px-3 py-1.5 text-sm font-bold text-white select-none">
+            <span className="sr-only">メールの中のボタン：</span>
+            {link.label}
+          </span>
+        )}
       </div>
 
-      <p className="flex items-start justify-between gap-2 rounded-md bg-slate-100 px-2 py-1.5 text-xs text-slate-900">
-        <span className="min-w-0">
-          <span className="font-bold">ボタンのリンク先：</span>
-          <span className="font-mono break-words">{withAddressBreaks(mail.linkUrl)}</span>
-        </span>
-        <Marks numbers={marks.link} />
-      </p>
+      {link && (
+        <p className="flex items-start justify-between gap-2 rounded-md bg-slate-100 px-2 py-1.5 text-xs text-slate-900">
+          <span className="min-w-0">
+            <span className="font-bold">ボタンのリンク先：</span>
+            <span className="font-mono break-words">{withAddressBreaks(link.url)}</span>
+          </span>
+          <Marks numbers={marks.link} />
+        </p>
+      )}
 
       <p className="text-xs text-slate-700">
         ※ 説明のための架空のメールです。アドレスは例示用に予約されたもので、実在する組織のものではありません。

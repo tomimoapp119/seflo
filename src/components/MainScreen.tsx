@@ -237,7 +237,7 @@ export function MainScreen({
               key={entry.option.id}
               detail={entry.detail}
               tone="danger"
-              listLabel="入り込まれた流れ"
+              listLabel="攻撃が通った流れ"
               data-failure-detail={entry.option.id}
             />
           ))}

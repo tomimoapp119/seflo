@@ -28,7 +28,7 @@ const detailsElement = () => {
 
 describe('ExplanationDetails', () => {
   it('はじめは閉じていて、見出し（summary）を押すと開く', () => {
-    render(<ExplanationDetails detail={detail} tone="danger" listLabel="入り込まれた流れ" />);
+    render(<ExplanationDetails detail={detail} tone="danger" listLabel="攻撃が通った流れ" />);
     expect(detailsElement()).not.toHaveAttribute('open');
     const summary = screen.getByText('なぜスマホで承認したのに入られたの？');
     expect(summary.tagName).toBe('SUMMARY');
@@ -37,8 +37,8 @@ describe('ExplanationDetails', () => {
   });
 
   it('段階を赤い番号の印で順に並べ（読み上げは「段階1」）、最後の一文を添える', () => {
-    render(<ExplanationDetails detail={detail} tone="danger" listLabel="入り込まれた流れ" />);
-    const items = within(screen.getByRole('list', { name: '入り込まれた流れ', hidden: true })).getAllByRole('listitem', {
+    render(<ExplanationDetails detail={detail} tone="danger" listLabel="攻撃が通った流れ" />);
+    const items = within(screen.getByRole('list', { name: '攻撃が通った流れ', hidden: true })).getAllByRole('listitem', {
       hidden: true,
     });
     expect(items).toHaveLength(2);
@@ -49,7 +49,7 @@ describe('ExplanationDetails', () => {
   });
 
   it('最後の一文は省略できる', () => {
-    render(<ExplanationDetails detail={{ ...detail, note: undefined }} tone="danger" listLabel="入り込まれた流れ" />);
+    render(<ExplanationDetails detail={{ ...detail, note: undefined }} tone="danger" listLabel="攻撃が通った流れ" />);
     expect(detailsElement().querySelectorAll(':scope > p')).toHaveLength(0);
   });
 

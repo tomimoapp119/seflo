@@ -62,15 +62,29 @@ export const COUNT_LIMITS = {
  * - ここに無い値はスキーマ検証で拒否する。描画時に「対応するアイコンが無い」状態を作らないため
  * - 値を追加するときは、Step 2 で作る名前→SVG の対応表にも同時に追加する（型で漏れを検知する）
  */
-export const NODE_TYPES = ['attacker', 'user_pc', 'vault_server', 'fake_site'] as const;
+/** ノードの絵。mail_server：会社のメールサーバー（外から届くメールを受け取り、社員へ配る：ADR-017） */
+export const NODE_TYPES = ['attacker', 'user_pc', 'vault_server', 'fake_site', 'mail_server'] as const;
 /**
  * 防御パーツの絵
  * - shield_phone：スマホでの承認（盾とスマホ）／key_refresh：パスワードの変更
  * - passkey：パスキー（鍵と指紋）／one_time_code：確認コード（スマホと、数字の代わりの丸）
+ * - sender_auth：送信元の認証（封筒と証明の印）／virus_scan：添付ファイルのウイルス検査（書類と虫眼鏡）
+ * - tls_encryption：通信の暗号化（通り道の中の封筒と錠前）
  */
-export const DEFENSE_ICONS = ['shield_phone', 'key_refresh', 'passkey', 'one_time_code'] as const;
-/** アセット（ステップで運ばれるもの）。stolen_session：ログイン済みの通行証（セッション） */
-export const ASSET_TYPES = ['fake_mail', 'stolen_password', 'leaked_data', 'stolen_session'] as const;
+export const DEFENSE_ICONS = [
+  'shield_phone',
+  'key_refresh',
+  'passkey',
+  'one_time_code',
+  'sender_auth',
+  'virus_scan',
+  'tls_encryption',
+] as const;
+/**
+ * アセット（ステップで運ばれるもの）
+ * - stolen_session：ログイン済みの通行証（セッション）／payment：振込のお金（ADR-017）
+ */
+export const ASSET_TYPES = ['fake_mail', 'stolen_password', 'leaked_data', 'stolen_session', 'payment'] as const;
 
 /**
  * 攻撃する側のノードの種類（ADR-016）
@@ -252,15 +266,31 @@ const exampleUrlSchema = textSchema(TEXT_LIMITS.mailUrl).superRefine((value, ctx
   }
 });
 
-/** 攻撃者が送ってくる偽メールの見本（手口のふりかえりで見せる） */
-const lureMailSchema = z.strictObject({
-  senderName: textSchema(TEXT_LIMITS.label),
-  senderAddress: exampleMailAddressSchema,
-  subject: textSchema(TEXT_LIMITS.mailSubject),
-  body: textSchema(TEXT_LIMITS.mailBody),
-  linkLabel: textSchema(TEXT_LIMITS.mailLinkLabel),
-  linkUrl: exampleUrlSchema,
-});
+/**
+ * 攻撃者が送ってくる偽メールの見本（手口のふりかえりで見せる）
+ * 設計意図: リンク（ボタンの文言 linkLabel とリンク先 linkUrl）は、文だけで返信や振込を頼む偽メール
+ * （ビジネスメール詐欺など：ADR-017）のために省けるようにする。片方だけだと「ボタンはあるのに行き先が無い」
+ * 見本になるため、2つとも書くか、2つとも書かないかのどちらかに限る（下の superRefine）
+ */
+const lureMailSchema = z
+  .strictObject({
+    senderName: textSchema(TEXT_LIMITS.label),
+    senderAddress: exampleMailAddressSchema,
+    subject: textSchema(TEXT_LIMITS.mailSubject),
+    body: textSchema(TEXT_LIMITS.mailBody),
+    linkLabel: textSchema(TEXT_LIMITS.mailLinkLabel).optional(),
+    linkUrl: exampleUrlSchema.optional(),
+  })
+  .superRefine((mail, ctx) => {
+    if ((mail.linkLabel === undefined) !== (mail.linkUrl === undefined)) {
+      const missing = mail.linkLabel === undefined ? 'linkLabel' : 'linkUrl';
+      ctx.addIssue({
+        code: 'custom',
+        path: [missing],
+        message: 'linkLabel と linkUrl は、2つとも書くか、2つとも書かないかのどちらかにしてください',
+      });
+    }
+  });
 
 /** 引っかかってしまう理由の1つ。target を書くと、見本のその場所に同じ番号の印が付く */
 const lurePointSchema = z.strictObject({
@@ -397,11 +427,18 @@ export const scenarioSchema = z
       }
     });
 
-    // 見本が無いのに場所を指すと、印を付ける先が無い
-    if (scenario.lure && !scenario.lure.mail) {
+    // 見本が無いのに場所を指すと、印を付ける先が無い。リンクの無い見本でリンク先を指すときも同じ
+    if (scenario.lure) {
+      const { mail } = scenario.lure;
       scenario.lure.points.forEach((point, index) => {
-        if (point.target !== undefined) {
+        if (point.target === undefined) return;
+        if (!mail) {
           addIssue(['lure', 'points', index, 'target'], '偽メールの見本（lure.mail）が無いため、target は指定できません');
+        } else if (point.target === 'link' && mail.linkUrl === undefined) {
+          addIssue(
+            ['lure', 'points', index, 'target'],
+            '偽メールの見本にリンク（linkLabel・linkUrl）が無いため、target に link は指定できません',
+          );
         }
       });
     }

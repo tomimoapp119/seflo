@@ -36,7 +36,7 @@ export function DefenseExplainerPanel({ explanation }: { explanation: DefenseExp
           <h2 id={headingId} className="text-lg font-bold text-emerald-800">
             なぜ{option.label}で防げたのか
           </h2>
-          <p className="mt-0.5 text-sm text-slate-900">攻撃者が入り込もうとしたときの流れです。最後の関門で止まります。</p>
+          <p className="mt-0.5 text-sm text-slate-900">攻撃が通ろうとした関門を、順に並べました。最後の関門で止まります。</p>
         </div>
       </div>
 

@@ -13,7 +13,7 @@ import {
  * シナリオ Zod スキーマのテスト
  *
  * 観点: 正常データ / 型・必須・未知キー / 範囲・文字数・件数の境界値 / ID の相互参照 / 正解の二重定義の整合 /
- *       手口のふりかえり（lure：省略・例示用ドメインの検査・見本の無い印・件数と文字数）/
+ *       手口のふりかえり（lure：省略・例示用ドメインの検査・見本の無い印・リンクの省略（ADR-017）・件数と文字数）/
  *       防げた理由の説明（explainer：省略・正解のパーツだけ・件数と文字数）/
  *       防げなかった理由の詳しい説明（failureDetail：省略・正解ではないパーツだけ・件数と文字数）/
  *       ステップの初めのしぐさ（gesture：省略・用意された値だけ）/
@@ -488,6 +488,44 @@ describe('parseScenario：手口のふりかえり（lure）', () => {
         draft.lure.points[0].text = 'あ'.repeat(TEXT_LIMITS.pointText + 1);
       }),
       'lure.points.0.text',
+    );
+  });
+
+  it('見本のリンク（ボタンの文言とリンク先）は、2つとも省ける（文だけのメール：ADR-017）', () => {
+    const input = createPhishingInputWith((draft) => {
+      delete draft.lure.mail.linkLabel;
+      delete draft.lure.mail.linkUrl;
+      // リンクを指していた3つ目の説明は、場所を指さない説明にする
+      delete draft.lure.points[2].target;
+    });
+    const result = parseScenario(input);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.scenario.lure?.mail?.linkLabel).toBeUndefined();
+    expect(result.scenario.lure?.mail?.linkUrl).toBeUndefined();
+  });
+
+  it.each([
+    ['linkLabel', 'linkUrl'],
+    ['linkUrl', 'linkLabel'],
+  ])('見本のリンクの片方（%s）だけを書いたら、書いていない方（%s）を指して拒否する', (kept, missing) => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        delete draft.lure.mail[missing];
+        delete draft.lure.points[2].target;
+        expect(draft.lure.mail[kept]).toBeDefined();
+      }),
+      `lure.mail.${missing}`,
+    );
+  });
+
+  it('見本にリンクが無いのに、リンク先（target: link）を指す説明を拒否する', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        delete draft.lure.mail.linkLabel;
+        delete draft.lure.mail.linkUrl;
+      }),
+      'lure.points.2.target',
     );
   });
 
