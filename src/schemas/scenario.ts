@@ -66,8 +66,17 @@ export const COUNT_LIMITS = {
  * ノードの絵
  * - mail_server：会社のメールサーバー（外から届くメールを受け取り、社員へ配る：ADR-017）
  * - fake_wifi：攻撃者が置いた偽の Wi-Fi（店と同じ名前で待ち受け、通る通信をのぞき見る機器：ADR-018）
+ * - web_server：会社が公開している Web サイト（通販サイトなど。入力を受け取り、データベースへの命令文を組み立てる：ADR-019）
  */
-export const NODE_TYPES = ['attacker', 'user_pc', 'vault_server', 'fake_site', 'mail_server', 'fake_wifi'] as const;
+export const NODE_TYPES = [
+  'attacker',
+  'user_pc',
+  'vault_server',
+  'fake_site',
+  'mail_server',
+  'fake_wifi',
+  'web_server',
+] as const;
 /**
  * 防御パーツの絵
  * - shield_phone：スマホでの承認（盾とスマホ）／key_refresh：パスワードの変更
@@ -75,6 +84,7 @@ export const NODE_TYPES = ['attacker', 'user_pc', 'vault_server', 'fake_site', '
  * - sender_auth：送信元の認証（封筒と証明の印）／virus_scan：添付ファイルのウイルス検査（書類と虫眼鏡）
  * - tls_encryption：通信の暗号化（通り道の中の封筒と錠前）
  * - wifi_key：鍵マークの付いた Wi-Fi を選ぶ（電波と錠前：ADR-018）
+ * - firewall：ファイアウォール（れんがの壁）／placeholder：命令と入力を分ける（空けた場所のある命令文と、値の箱：ADR-019）
  */
 export const DEFENSE_ICONS = [
   'shield_phone',
@@ -85,12 +95,22 @@ export const DEFENSE_ICONS = [
   'virus_scan',
   'tls_encryption',
   'wifi_key',
+  'firewall',
+  'placeholder',
 ] as const;
 /**
  * アセット（ステップで運ばれるもの）
  * - stolen_session：ログイン済みの通行証（セッション）／payment：振込のお金（ADR-017）
+ * - injected_input：記号と命令を混ぜた入力（SQLインジェクション：ADR-019）
  */
-export const ASSET_TYPES = ['fake_mail', 'stolen_password', 'leaked_data', 'stolen_session', 'payment'] as const;
+export const ASSET_TYPES = [
+  'fake_mail',
+  'stolen_password',
+  'leaked_data',
+  'stolen_session',
+  'payment',
+  'injected_input',
+] as const;
 
 /**
  * 攻撃する側のノードの種類（ADR-016）
@@ -220,6 +240,16 @@ const stepBaseShape = {
 const plainStepSchema = z.strictObject({
   ...stepBaseShape,
   caption: textSchema(TEXT_LIMITS.caption),
+  /**
+   * 届いても、両端のノードを被害にしない（省略時は、今までどおり被害にする。ADR-019）
+   * 設計意図:
+   * - 攻撃の入力が Web サイトに「届いただけ」で、まだ何も起きていないステップがある（SQLインジェクションの1つ目）。
+   *   被害にすると、次のステップで正しい防御が止めても Web サイトが赤いまま残り、「守れたのに被害を受けた」と誤解させる
+   * - 書けるのは通常のステップだけにする（防御で止まりうるステップの形には無いため、書くと検証で拒否される）。
+   *   勝敗を決めるステップで被害を隠すと、誤答で入られたことが見えなくなるため
+   * - false だけを受け付ける。true は省略と同じ意味になり、書き方が2通りになるため
+   */
+  harmOnArrival: z.literal(false).optional(),
 });
 
 /** 防御で止まりうるステップ：防御の有無・正誤で解説と演出が変わる */
