@@ -5,6 +5,10 @@
 #   テスト・本番ビルド・公開ソースマップ検査を main への push / PR ごとに必ず実行する
 # - 維持費ゼロ方針（ADR-001）のため GitHub Actions 無料枠内に収める：
 #   同一ブランチの古い実行は自動キャンセルし、各ジョブにタイムアウトを設けて暴走課金・枠浪費を防ぐ
+# - アクションはメジャー版のタグ（@v7 など）で指定する。安全の修正は自動で入り、互換性の崩れる変更は入らないため。
+#   コミットの SHA で固定すると、タグの付け替えには強いが、安全の修正も手で上げることになり、維持の手間が増える（ADR-001）
+# - アクションが動く Node.js の版は、年1回の Node.js の更新のときに見直す（docs/maintenance/01_operations_runbook.md の 2-C）。
+#   実行結果に「Node.js XX is deprecated」の警告が出たら、その版を対象にしたアクションを上げる合図
 # ============================================================================
 name: CI Quality & Security Gate
 
@@ -29,13 +33,13 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       # 注意: gitleaks-action は個人アカウントのリポジトリでは無料。組織アカウントへ移す場合はライセンスキーが必要になる
       - name: Run gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -45,10 +49,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
