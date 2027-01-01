@@ -12,6 +12,7 @@ import {
   getStepDurationMs,
   getStepOutcome,
   getDefenseExplanations,
+  getFailureDetails,
   getVerifyResult,
   isSelectionComplete,
   scenarioPlayerReducer,
@@ -103,6 +104,8 @@ export function useScenarioPlayer(scenario: Scenario) {
       totalSteps: scenario.steps.length,
       verifyResult: getVerifyResult(scenario, state),
       defenseExplanations: getDefenseExplanations(scenario, state),
+      /** 防げなかった理由の詳しい説明（失敗したときだけ中身がある：ADR-016） */
+      failureDetails: getFailureDetails(scenario, state),
       stepDurationMs,
     }),
     [scenario, state, stepDurationMs],

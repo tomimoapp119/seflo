@@ -10,6 +10,7 @@ import { ControlBar } from './controls/ControlBar.tsx';
 import { DefensePicker, defenseOptionsId } from './controls/DefensePicker.tsx';
 import { VerifyResultPanel } from './controls/VerifyResultPanel.tsx';
 import { DefenseExplainerPanel } from './explainer/DefenseExplainerPanel.tsx';
+import { ExplanationDetails } from './ui/ExplanationDetails.tsx';
 import { AppFooter } from './layout/AppFooter.tsx';
 import { AppHeader } from './layout/AppHeader.tsx';
 import { ClearedBadge } from './layout/ClearedBadge.tsx';
@@ -225,6 +226,21 @@ export function MainScreen({
             reducedMotion={reducedMotion}
           />
         )}
+
+        {/*
+          防げなかった理由の詳しい説明は、失敗の結果パネルのすぐ下に、はじめは閉じた欄で出す（失敗したときだけ中身がある：ADR-016）。
+          結果パネル（role="status"）の中に置くと、欄を開け閉めするたびにパネル全体が読み上げ直されうるため、外に置く
+        */}
+        {showResult &&
+          derived.failureDetails.map((entry) => (
+            <ExplanationDetails
+              key={entry.option.id}
+              detail={entry.detail}
+              tone="danger"
+              listLabel="入り込まれた流れ"
+              data-failure-detail={entry.option.id}
+            />
+          ))}
 
         {/* 防げた理由の詳しい説明は、結果パネルと同時に出す（成功したときだけ中身がある：ADR-012） */}
         {showResult &&

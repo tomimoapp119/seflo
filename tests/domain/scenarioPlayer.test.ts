@@ -7,6 +7,7 @@ import {
   createInitialPlayerState,
   getCaption,
   getDefenseExplanations,
+  getFailureDetails,
   getLastPlayableIndex,
   getStepDurationMs,
   getStepOutcome,
@@ -31,7 +32,8 @@ import {
  * ステップ再生 reducer のテスト（要件定義書 3.4 の確定値に対応）
  *
  * 観点: 再生/一時停止 / 自動再生の停止位置 / 境界値 / 割り込み / フェーズ移動の条件 /
- *       防御選択と未配置ガード / 正解・誤答の判定と解説文 / 複数スロット / 防げた理由の説明を出す条件
+ *       防御選択と未配置ガード / 正解・誤答の判定と解説文 / 複数スロット / 防げた理由の説明を出す条件 /
+ *       防げなかった理由の詳しい説明を出す条件
  */
 
 const scenario = phishingScenario();
@@ -442,6 +444,63 @@ describe('防げた理由の説明（getDefenseExplanations）', () => {
     const secondWrong = run(multi, [TICK, TICK, TICK], atVerify({ gate1: 'mfa', gate2: 'password_change' }, multi));
     expect(getVerifyResult(multi, secondWrong)?.outcome).toBe('protected');
     expect(getDefenseExplanations(multi, secondWrong).map((entry) => entry.option.id)).toEqual(['mfa']);
+  });
+});
+
+describe('防げなかった理由の詳しい説明（getFailureDetails：ADR-016）', () => {
+  const failureDetail = { summary: 'なぜ防げなかったの？', steps: [{ label: '段階', text: '攻撃者がこう動きます。' }] };
+  /** 正解ではないパーツ（定期的なパスワード変更）に詳しい説明を書いたシナリオ */
+  const withFailureDetail = toScenario(
+    createPhishingInputWith((draft) => {
+      draft.defenseOptions[1].failureDetail = structuredClone(failureDetail);
+    }),
+  );
+
+  it('誤答で突破されたら、再生の終わりに、装着したパーツの説明を返す', () => {
+    const breached = run(withFailureDetail, TICKS_TO_END, atVerify({ auth_gate: 'password_change' }, withFailureDetail));
+    expect(getVerifyResult(withFailureDetail, breached)?.outcome).toBe('breached');
+    const details = getFailureDetails(withFailureDetail, breached);
+    expect(details.map((entry) => entry.option.id)).toEqual(['password_change']);
+    expect(details[0]?.detail.summary).toBe('なぜ防げなかったの？');
+  });
+
+  it('攻撃フェーズ・検証の途中・成功したときは返さない', () => {
+    expect(getFailureDetails(withFailureDetail, createInitialPlayerState())).toEqual([]);
+    const midway = run(withFailureDetail, [TICK], atVerify({ auth_gate: 'password_change' }, withFailureDetail));
+    expect(getVerifyResult(withFailureDetail, midway)).toBeNull();
+    expect(getFailureDetails(withFailureDetail, midway)).toEqual([]);
+    const protectedEnd = run(withFailureDetail, [TICK, TICK], atVerify({ auth_gate: 'mfa' }, withFailureDetail));
+    expect(getVerifyResult(withFailureDetail, protectedEnd)?.outcome).toBe('protected');
+    expect(getFailureDetails(withFailureDetail, protectedEnd)).toEqual([]);
+  });
+
+  it('説明の無いパーツでは返さない（feedback だけを出す）', () => {
+    const breached = run(scenario, TICKS_TO_END, atVerify({ auth_gate: 'password_change' }));
+    expect(getVerifyResult(scenario, breached)?.outcome).toBe('breached');
+    expect(getFailureDetails(scenario, breached)).toEqual([]);
+  });
+
+  it('複数スロットでは、正解ではないパーツを装着したスロットの分だけを返し、同じパーツは1回にする', () => {
+    const input = createMultiSlotInput();
+    input.defenseOptions[2].failureDetail = structuredClone(failureDetail);
+    const multi = toScenario(input);
+    const ticksToEnd = Array.from({ length: multi.steps.length - 1 }, () => TICK);
+
+    const firstWrong = run(multi, ticksToEnd, atVerify({ gate1: 'password_change', gate2: 'backup' }, multi));
+    expect(getVerifyResult(multi, firstWrong)?.outcome).toBe('breached');
+    expect(getFailureDetails(multi, firstWrong).map((entry) => entry.option.id)).toEqual(['password_change']);
+
+    const bothWrong = run(multi, ticksToEnd, atVerify({ gate1: 'password_change', gate2: 'password_change' }, multi));
+    expect(getFailureDetails(multi, bothWrong).map((entry) => entry.option.id)).toEqual(['password_change']);
+  });
+
+  it('複数スロットで、勝敗を決める防御が正解なら、ほかのスロットが誤りでも返さない（結果は「防いだ」のため）', () => {
+    const input = createMultiSlotInput();
+    input.defenseOptions[2].failureDetail = structuredClone(failureDetail);
+    const multi = toScenario(input);
+    const secondWrong = run(multi, [TICK, TICK, TICK], atVerify({ gate1: 'mfa', gate2: 'password_change' }, multi));
+    expect(getVerifyResult(multi, secondWrong)?.outcome).toBe('protected');
+    expect(getFailureDetails(multi, secondWrong)).toEqual([]);
   });
 });
 

@@ -477,6 +477,13 @@ describe('防げた理由の説明（なぜ MFA で防げたのか）', () => {
     expect(screen.queryByText('ここで止まる')).toBeNull();
   });
 
+  it('誤答のパーツに防げなかった理由の詳しい説明（failureDetail）が無ければ、閉じた欄も出さない（feedback だけ）', async () => {
+    render(<App loadResult={phishingOnly()} />);
+    verifyWith(/定期的なパスワード変更/);
+    expect(await screen.findByRole('status')).toHaveTextContent('防御失敗');
+    expect(document.querySelector('details[data-failure-detail]')).toBeNull();
+  });
+
   it('「攻撃からもう一度見る」で攻撃フェーズへ戻ると消える', async () => {
     render(<App loadResult={phishingOnly()} />);
     verifyWith(/多要素認証/);
@@ -1020,8 +1027,8 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
   });
 
   it.each([
-    [/スマホでの承認/, '届いた通知を承認します'],
-    [/確認コード（SMS など）/, '届いたコードを、偽サイトの画面に入力します'],
+    [/スマホでの承認/, '社員は自分のログインだと思って承認します'],
+    [/確認コード（SMS など）/, '社員はそのコードを、目の前の偽サイトの画面に入力します'],
   ])('%s：すり抜けて持ち出しまで進み、失敗の結果とその理由を出す（防げた理由は出さない）', async (defense, reason) => {
     await openRelay();
     verifyRelayWith(defense);
@@ -1032,5 +1039,53 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
     expect(slotButton()).toHaveAttribute('data-status', 'danger');
     expect(screen.queryByRole('heading', { name: /^なぜ.*で防げたのか$/ })).not.toBeInTheDocument();
     expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+  });
+
+  it.each([
+    [/スマホでの承認/, 'push_approval', 'なぜスマホで承認したのに入られたの？', '疑わずに承認'],
+    [/確認コード（SMS など）/, 'one_time_code', 'なぜ確認コードを入れたのに入られたの？', 'すぐ本物へ'],
+  ])(
+    '%s：失敗したら、結果パネルの下に、防げなかった理由を閉じた欄で出す（ADR-016）',
+    async (defense, optionId, summary, thirdStep) => {
+      await openRelay();
+      verifyRelayWith(defense);
+      const result = await screen.findByRole('status');
+      const details = document.querySelector<HTMLElement>(`details[data-failure-detail="${optionId}"]`);
+      if (!details) throw new Error('防げなかった理由の欄がありません');
+      // はじめは閉じている。読み上げの通知（結果パネル）の外に置く
+      expect(details).not.toHaveAttribute('open');
+      expect(result).not.toContainElement(details);
+      expect(within(details).getByText(summary).tagName).toBe('SUMMARY');
+      const steps = within(details).getAllByRole('listitem');
+      expect(steps).toHaveLength(4);
+      expect(steps[2]).toHaveTextContent(`段階3${thirdStep}：`);
+      expect(steps[3]).toHaveTextContent('通行証は偽サイトへ：');
+      // 誤答で答えを見せない（正解のパーツの名前を出さない）
+      expect(details).not.toHaveTextContent('パスキー');
+      // 結果パネルのすぐ後ろに並ぶ
+      expect(result.nextElementSibling).toBe(details);
+      fireEvent.click(within(details).getByText(summary));
+      expect(details).toHaveAttribute('open');
+      // 勝敗を決めるステップ（3つ目）へ戻ると、解説文は不正解の防御のときの文になる
+      click('戻る');
+      click('戻る');
+      click('戻る');
+      expect(screen.getByText(`ステップ ${RELAY_DECISIVE} / ${RELAY_STEPS}`)).toBeInTheDocument();
+      expect(caption()).toHaveTextContent('偽サイトは本人確認まで社員に済ませさせ、その結果ごと本物へ送ってログインします！');
+    },
+  );
+
+  it('パスキーで成功したとき・再挑戦で防御配置へ戻ったときは、防げなかった理由の欄を出さない', async () => {
+    await openRelay();
+    verifyRelayWith(/スマホでの承認/);
+    await screen.findByRole('status');
+    expect(document.querySelector('details[data-failure-detail]')).not.toBeNull();
+    click('再挑戦');
+    expect(document.querySelector('details[data-failure-detail]')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /パスキー/ }));
+    click('防御を検証');
+    for (let count = 1; count < RELAY_DECISIVE; count += 1) clickNext(1);
+    expect(await screen.findByRole('status')).toHaveTextContent('防御成功');
+    expect(document.querySelector('details[data-failure-detail]')).toBeNull();
   });
 });

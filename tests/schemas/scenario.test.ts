@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { loadBundledScenarios } from '../../src/data/loadScenarios.ts';
 import { TEXT_LIMITS, isDefendableStep, isReservedExampleHost, parseScenario } from '../../src/schemas/scenario.ts';
 import {
   createMultiSlotInput,
@@ -14,6 +15,7 @@ import {
  * 観点: 正常データ / 型・必須・未知キー / 範囲・文字数・件数の境界値 / ID の相互参照 / 正解の二重定義の整合 /
  *       手口のふりかえり（lure：省略・例示用ドメインの検査・見本の無い印・件数と文字数）/
  *       防げた理由の説明（explainer：省略・正解のパーツだけ・件数と文字数）/
+ *       防げなかった理由の詳しい説明（failureDetail：省略・正解ではないパーツだけ・件数と文字数）/
  *       ステップの初めのしぐさ（gesture：省略・用意された値だけ）/
  *       一覧の並び順（order：必須・1 以上の整数。ファイルをまたいだ重複は読み込みのテストで確かめる）
  */
@@ -688,5 +690,103 @@ describe('Zod の全体の設定（ADR-014）', () => {
   it('文字列からコードを作る仕組みを使わない設定（jitless）で動く（本番の CSP が eval の類を禁止しているため）', () => {
     // スキーマのファイルを読み込んだ時点で設定済みであること（オブジェクトのスキーマを作るときに、使えるかの試しが走るため）
     expect(z.config().jitless).toBe(true);
+  });
+});
+
+describe('parseScenario：防げなかった理由の詳しい説明（defenseOptions[].failureDetail：ADR-016）', () => {
+  const detail = {
+    summary: 'なぜ防げなかったの？',
+    steps: [{ label: '段階', text: '攻撃者がこう動きます。' }],
+    note: '最後の一文。',
+  };
+
+  it('同梱の中継型のシナリオでは、正解ではない2つのパーツに4段階の説明がある', () => {
+    const relay = loadBundledScenarios().scenarios.find((scenario) => scenario.id === 'relay-phishing-passkey');
+    if (!relay) throw new Error('同梱の中継型のシナリオがありません');
+    const byId = Object.fromEntries(relay.defenseOptions.map((option) => [option.id, option]));
+    expect(byId.push_approval?.failureDetail?.summary).toBe('なぜスマホで承認したのに入られたの？');
+    expect(byId.push_approval?.failureDetail?.steps).toHaveLength(4);
+    expect(byId.one_time_code?.failureDetail?.summary).toBe('なぜ確認コードを入れたのに入られたの？');
+    expect(byId.one_time_code?.failureDetail?.steps).toHaveLength(4);
+    // 正解のパーツには書かない（失敗しないため）
+    expect(byId.passkey?.failureDetail).toBeUndefined();
+    // 誤答で答えを見せないよう、正解のパーツの名前を書かない
+    for (const id of ['push_approval', 'one_time_code']) {
+      expect(JSON.stringify(byId[id]?.failureDetail)).not.toContain('パスキー');
+    }
+  });
+
+  it('正解ではないパーツに書いた説明を受け入れ、省略もでき、最後の一文も省ける', () => {
+    expect(
+      parseScenario(
+        createPhishingInputWith((draft) => {
+          draft.defenseOptions[1].failureDetail = structuredClone(detail);
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(
+      parseScenario(
+        createPhishingInputWith((draft) => {
+          const withoutNote: Partial<typeof detail> = structuredClone(detail);
+          delete withoutNote.note;
+          draft.defenseOptions[1].failureDetail = withoutNote;
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(parseScenario(createPhishingInput()).ok).toBe(true);
+  });
+
+  it('正解のパーツに書いた説明を拒否する（失敗しないため、表示されない）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.defenseOptions[0].failureDetail = structuredClone(detail);
+      }),
+      'defenseOptions.0.failureDetail',
+    );
+  });
+
+  it('見出し・段階・最後の一文の長さと、段階の件数の上限を超えると拒否する（気を付けることの欄と同じ上限）', () => {
+    const withDetail = (change: (target: typeof detail) => void) =>
+      createPhishingInputWith((draft) => {
+        const target = structuredClone(detail);
+        change(target);
+        draft.defenseOptions[1].failureDetail = target;
+      });
+    expectIssueAt(
+      withDetail((target) => {
+        target.summary = 'あ'.repeat(TEXT_LIMITS.cautionDetailSummary + 1);
+      }),
+      'defenseOptions.1.failureDetail.summary',
+    );
+    expectIssueAt(
+      withDetail((target) => {
+        target.steps[0]!.label = 'あ'.repeat(TEXT_LIMITS.pointLabel + 1);
+      }),
+      'defenseOptions.1.failureDetail.steps.0.label',
+    );
+    expectIssueAt(
+      withDetail((target) => {
+        target.steps[0]!.text = 'あ'.repeat(TEXT_LIMITS.pointText + 1);
+      }),
+      'defenseOptions.1.failureDetail.steps.0.text',
+    );
+    expectIssueAt(
+      withDetail((target) => {
+        target.note = 'あ'.repeat(TEXT_LIMITS.cautionDetailNote + 1);
+      }),
+      'defenseOptions.1.failureDetail.note',
+    );
+    expectIssueAt(
+      withDetail((target) => {
+        target.steps = Array.from({ length: 5 }, () => ({ label: '段階', text: '説明。' }));
+      }),
+      'defenseOptions.1.failureDetail.steps',
+    );
+    expectIssueAt(
+      withDetail((target) => {
+        target.steps = [];
+      }),
+      'defenseOptions.1.failureDetail.steps',
+    );
   });
 });
