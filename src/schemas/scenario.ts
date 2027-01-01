@@ -62,14 +62,19 @@ export const COUNT_LIMITS = {
  * - ここに無い値はスキーマ検証で拒否する。描画時に「対応するアイコンが無い」状態を作らないため
  * - 値を追加するときは、Step 2 で作る名前→SVG の対応表にも同時に追加する（型で漏れを検知する）
  */
-/** ノードの絵。mail_server：会社のメールサーバー（外から届くメールを受け取り、社員へ配る：ADR-017） */
-export const NODE_TYPES = ['attacker', 'user_pc', 'vault_server', 'fake_site', 'mail_server'] as const;
+/**
+ * ノードの絵
+ * - mail_server：会社のメールサーバー（外から届くメールを受け取り、社員へ配る：ADR-017）
+ * - fake_wifi：攻撃者が置いた偽の Wi-Fi（店と同じ名前で待ち受け、通る通信をのぞき見る機器：ADR-018）
+ */
+export const NODE_TYPES = ['attacker', 'user_pc', 'vault_server', 'fake_site', 'mail_server', 'fake_wifi'] as const;
 /**
  * 防御パーツの絵
  * - shield_phone：スマホでの承認（盾とスマホ）／key_refresh：パスワードの変更
  * - passkey：パスキー（鍵と指紋）／one_time_code：確認コード（スマホと、数字の代わりの丸）
  * - sender_auth：送信元の認証（封筒と証明の印）／virus_scan：添付ファイルのウイルス検査（書類と虫眼鏡）
  * - tls_encryption：通信の暗号化（通り道の中の封筒と錠前）
+ * - wifi_key：鍵マークの付いた Wi-Fi を選ぶ（電波と錠前：ADR-018）
  */
 export const DEFENSE_ICONS = [
   'shield_phone',
@@ -79,6 +84,7 @@ export const DEFENSE_ICONS = [
   'sender_auth',
   'virus_scan',
   'tls_encryption',
+  'wifi_key',
 ] as const;
 /**
  * アセット（ステップで運ばれるもの）
@@ -90,12 +96,12 @@ export const ASSET_TYPES = ['fake_mail', 'stolen_password', 'leaked_data', 'stol
  * 攻撃する側のノードの種類（ADR-016）
  *
  * 設計意図:
- * - 攻撃者が用意した偽サイト（fake_site）は、攻撃者と同じく「攻撃する側」として扱う。被害を受ける側と同じ規則にすると、
+ * - 攻撃者が用意した偽サイト（fake_site）と偽の Wi-Fi（fake_wifi：ADR-018）は、攻撃者と同じく「攻撃する側」として扱う。被害を受ける側と同じ規則にすると、
  *   偽サイトに何かが届くたびに「被害を受けた」ように揺れ、赤い警告の輪が出てしまうため
  * - 状態の意味（攻撃中・阻止された）と、着いた瞬間の演出を出さない規則は、ここに挙げた種類に同じく当てはめる
  *   （src/components/stage/stageStatus.ts）。正解の防御を決めるものではない（ADR-003）
  */
-export const ATTACKER_SIDE_NODE_TYPES: readonly NodeType[] = ['attacker', 'fake_site'];
+export const ATTACKER_SIDE_NODE_TYPES: readonly NodeType[] = ['attacker', 'fake_site', 'fake_wifi'];
 /**
  * ステップの初めに、出発するノード（from）の横で見せるしぐさ（ADR-013）
  * - enter_credentials：偽のログイン画面に ID・パスワードを入力する

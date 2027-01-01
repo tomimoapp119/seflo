@@ -5,6 +5,7 @@ import { EmployeePcIcon } from './EmployeePcIcon.tsx';
 import { FakeLoginScreen } from './FakeLoginScreen.tsx';
 import { FakeMailAsset } from './FakeMailAsset.tsx';
 import { FakeSiteIcon } from './FakeSiteIcon.tsx';
+import { FakeWifiIcon } from './FakeWifiIcon.tsx';
 import { LeakedDataAsset } from './LeakedDataAsset.tsx';
 import { MailServerIcon } from './MailServerIcon.tsx';
 import { MfaShieldIcon } from './MfaShieldIcon.tsx';
@@ -18,6 +19,7 @@ import { StolenSessionAsset } from './StolenSessionAsset.tsx';
 import { TlsEncryptionIcon } from './TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from './VaultServerIcon.tsx';
 import { VirusScanIcon } from './VirusScanIcon.tsx';
+import { WifiKeyIcon } from './WifiKeyIcon.tsx';
 import type { GestureVisualProps, StatusIconProps } from './types.ts';
 
 /**
@@ -36,6 +38,7 @@ export const NODE_ICONS = {
   vault_server: VaultServerIcon,
   fake_site: FakeSiteIcon,
   mail_server: MailServerIcon,
+  fake_wifi: FakeWifiIcon,
 } satisfies Record<NodeType, IconComponent>;
 
 export const DEFENSE_ICON_COMPONENTS = {
@@ -46,6 +49,7 @@ export const DEFENSE_ICON_COMPONENTS = {
   sender_auth: SenderAuthIcon,
   virus_scan: VirusScanIcon,
   tls_encryption: TlsEncryptionIcon,
+  wifi_key: WifiKeyIcon,
 } satisfies Record<DefenseIcon, IconComponent>;
 
 export const ASSET_ICONS = {

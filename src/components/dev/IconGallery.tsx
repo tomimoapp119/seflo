@@ -4,6 +4,7 @@ import { EmployeePcIcon } from '../icons/EmployeePcIcon.tsx';
 import { FakeLoginScreen } from '../icons/FakeLoginScreen.tsx';
 import { FakeMailAsset } from '../icons/FakeMailAsset.tsx';
 import { FakeSiteIcon } from '../icons/FakeSiteIcon.tsx';
+import { FakeWifiIcon } from '../icons/FakeWifiIcon.tsx';
 import { LeakedDataAsset } from '../icons/LeakedDataAsset.tsx';
 import { MailServerIcon } from '../icons/MailServerIcon.tsx';
 import { MfaShieldIcon } from '../icons/MfaShieldIcon.tsx';
@@ -18,6 +19,7 @@ import { StolenSessionAsset } from '../icons/StolenSessionAsset.tsx';
 import { TlsEncryptionIcon } from '../icons/TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from '../icons/VaultServerIcon.tsx';
 import { VirusScanIcon } from '../icons/VirusScanIcon.tsx';
+import { WifiKeyIcon } from '../icons/WifiKeyIcon.tsx';
 import { ICON_STATUSES, type GestureTail, type IconStatus, type StatusIconProps } from '../icons/types.ts';
 
 /**
@@ -35,6 +37,7 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'VaultServerIcon', label: '社内サーバー', Icon: VaultServerIcon },
   { name: 'FakeSiteIcon', label: '偽サイト', Icon: FakeSiteIcon },
   { name: 'MailServerIcon', label: '会社のメールサーバー', Icon: MailServerIcon },
+  { name: 'FakeWifiIcon', label: '偽の Wi-Fi', Icon: FakeWifiIcon },
   { name: 'FakeMailAsset', label: '偽メール', Icon: FakeMailAsset },
   { name: 'StolenPasswordAsset', label: '盗まれた鍵', Icon: StolenPasswordAsset },
   { name: 'LeakedDataAsset', label: '持ち出された情報', Icon: LeakedDataAsset },
@@ -47,6 +50,7 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'SenderAuthIcon', label: '送信元の認証', Icon: SenderAuthIcon },
   { name: 'VirusScanIcon', label: 'ウイルス検査', Icon: VirusScanIcon },
   { name: 'TlsEncryptionIcon', label: '通信の暗号化', Icon: TlsEncryptionIcon },
+  { name: 'WifiKeyIcon', label: '鍵マークの付いた Wi-Fi', Icon: WifiKeyIcon },
 ];
 
 /** しぐさの吹き出しは状態を持たないため、しっぽの向きごとに並べる（ADR-013） */
