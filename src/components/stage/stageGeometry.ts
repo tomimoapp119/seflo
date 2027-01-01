@@ -58,6 +58,14 @@ const HORIZONTAL_METRICS: StageMetrics = {
 /** 縦並びの幅と、ノード1つあたりの高さ（幅を 4 としたときの比）。スマホの1画面にステージと下部バーが収まる高さにする */
 const VERTICAL_WIDTH = 4;
 const VERTICAL_ROW_HEIGHT = 1.7;
+/**
+ * 縦並びの高さの上限（ノード3つ分）。390×844 のスマホで、ステージと下部バーが1画面に収まることを確かめた高さ
+ * 設計意図: ノードが4つ以上のときに高さを伸ばすと、下のノードが固定の下部バーに隠れ、大事な場面（本物のサービスに
+ * 届く瞬間など）が見えなくなる。そこで高さは伸ばさず、段の間隔とイラスト・アセット・スロット・吹き出しの大きさを
+ * 同じ割合で縮める（ノード4つなら 3/4）。伸ばしたときの配置をそのまま縮めた形になるため、重ならない関係も変わらない。
+ * 画面の幅で縮まない名前の文字は、ブラウザでの確認で重ならないことを確かめる（ADR-016）
+ */
+const VERTICAL_MAX_ROWS = 3;
 /** 弧のふくらみの上限（ステージの短い辺に対する割合）。長い通信で弧がステージの外へ出ないようにする */
 const ARC_MAX_RATIO = 0.36;
 /** 防御スロットとノードの間隔（ノードの半径に対する倍率）。四角いイラストの角や、スロットの名前とも重ならないようにする */
@@ -95,12 +103,16 @@ const CENTER: StagePoint = { x: 50, y: 50 };
 
 export function getStageMetrics(orientation: StageOrientation, nodeCount: number): StageMetrics {
   if (orientation === 'horizontal') return HORIZONTAL_METRICS;
+  const rows = Math.max(nodeCount, 2);
+  const shownRows = Math.min(rows, VERTICAL_MAX_ROWS);
+  // 段を詰める割合（ノードが3つ以下なら 1 で、今までと同じ）
+  const scale = shownRows / rows;
   return {
-    aspect: { width: VERTICAL_WIDTH, height: Math.max(nodeCount, 2) * VERTICAL_ROW_HEIGHT },
-    nodeSize: 0.22,
-    assetSize: 0.14,
-    slotSize: 0.15,
-    gestureSize: 0.3,
+    aspect: { width: VERTICAL_WIDTH, height: shownRows * VERTICAL_ROW_HEIGHT },
+    nodeSize: 0.22 * scale,
+    assetSize: 0.14 * scale,
+    slotSize: 0.15 * scale,
+    gestureSize: 0.3 * scale,
     arcRatio: 0.35,
   };
 }

@@ -17,6 +17,7 @@ import {
   type StageLayout,
   type StagePoint,
 } from '../../../src/components/stage/stageGeometry.ts';
+import { loadBundledScenarios } from '../../../src/data/loadScenarios.ts';
 import { createPhishingInputWith, multiSlotScenario, phishingScenario, toScenario } from '../../fixtures/scenarioFixtures.ts';
 
 /**
@@ -26,7 +27,8 @@ import { createPhishingInputWith, multiSlotScenario, phishingScenario, toScenari
  *       スロットはノードと重ならず経路上にある / アセットは出発・到着でノードの顔を隠さない /
  *       ブロックはスロットの手前で当たって戻る / 吹き出しの位置 /
  *       しぐさ（ADR-013：出発点で待ってから同じ経路を動く・吹き出しはノード・名前・経路と重ならずステージに収まる）/
- *       持ち出しの弧が社員のPCと名前に重ならない
+ *       持ち出しの弧が社員のPCと名前に重ならない /
+ *       同梱のすべてのシナリオで、スロット・吹き出し・アセットの通り道がノードと名前に重ならない（ADR-016）
  */
 
 const scenario = phishingScenario();
@@ -64,11 +66,24 @@ describe('ノードの配置', () => {
     expect(positions.employee?.y).toBeLessThan(positions.server?.y ?? 0);
   });
 
-  it('縦並びのステージはノードの数に合わせて縦に伸びる', () => {
+  it('縦並びのステージはノード3つまで縦に伸び、それより多いときは高さを保って段とイラストを縮める（ADR-016）', () => {
+    expect(getStageMetrics('vertical', 2).aspect.height).toBeCloseTo(3.4);
     expect(getStageMetrics('vertical', 3).aspect.height).toBeCloseTo(5.1);
-    expect(getStageMetrics('vertical', 5).aspect.height).toBeCloseTo(8.5);
+    // 4つ以上でも、スマホの1画面に下部バーと収まる高さ（ノード3つ分）を超えない
+    expect(getStageMetrics('vertical', 4).aspect.height).toBeCloseTo(5.1);
+    expect(getStageMetrics('vertical', 5).aspect.height).toBeCloseTo(5.1);
     expect(getStageMetrics('vertical', 5).aspect.width).toBe(4);
+    // 3つまでは大きさを変えない。4つなら 3/4、5つなら 3/5 に縮める（段の間隔と同じ割合）
+    const three = getStageMetrics('vertical', 3);
+    expect(three).toMatchObject({ nodeSize: 0.22, assetSize: 0.14, slotSize: 0.15, gestureSize: 0.3, arcRatio: 0.35 });
+    const four = getStageMetrics('vertical', 4);
+    expect(four.nodeSize).toBeCloseTo(0.22 * 0.75);
+    expect(four.assetSize).toBeCloseTo(0.14 * 0.75);
+    expect(four.slotSize).toBeCloseTo(0.15 * 0.75);
+    expect(four.gestureSize).toBeCloseTo(0.3 * 0.75);
+    expect(getStageMetrics('vertical', 5).nodeSize).toBeCloseTo(0.22 * 0.6);
     expect(getStageMetrics('horizontal', 5).aspect).toEqual({ width: 16, height: 6 });
+    expect(getStageMetrics('horizontal', 5).nodeSize).toBe(0.1);
   });
 });
 
@@ -414,5 +429,72 @@ describe.each(['horizontal', 'vertical'] as const)('情報の持ち出しの弧�
       expect(rectsOverlap(asset, nodeRect(employee, layout))).toBe(false);
       expect(rectsOverlap(asset, labelRect(employee, layout))).toBe(false);
     }
+  });
+});
+
+/**
+ * 同梱のすべてのシナリオの配置（シナリオを足したときに、座標の決め方の誤りで重なるのを防ぐ）
+ * 上のテストは1つ目のシナリオで細かな規則を確かめ、ここでは全シナリオに共通の「重ならない」だけを確かめる
+ */
+const bundledCases = loadBundledScenarios().scenarios.flatMap((target) =>
+  (['horizontal', 'vertical'] as const).map((orientation) => [target.id, orientation, target] as const),
+);
+
+describe.each(bundledCases)('同梱のシナリオの配置（%s・%s）', (_id, orientation, target) => {
+  const layout = computeStageLayout(target, orientation);
+  const { metrics } = layout;
+  const nodeRadius = radiusInUnits(metrics.nodeSize, metrics);
+  const slotRadius = radiusInUnits(metrics.slotSize, metrics);
+  const assetHalf = radiusInUnits(metrics.assetSize, metrics);
+  const stageWidth = 100 * metrics.aspect.width;
+  const stageHeight = 100 * metrics.aspect.height;
+
+  it('防御スロットは、どのノードとその名前にも重ならない', () => {
+    for (const slot of Object.values(layout.slots)) {
+      const center = toUnitPoint(slot.point, layout);
+      const slotRect = { cx: center.x, cy: center.y, halfWidth: slotRadius, halfHeight: slotRadius };
+      for (const point of Object.values(layout.nodes)) {
+        expect(isApart(slot.point, slotRadius, point, nodeRadius, layout)).toBe(true);
+        expect(rectsOverlap(slotRect, labelRect(point, layout))).toBe(false);
+      }
+    }
+  });
+
+  it('しぐさの吹き出しは、ステージに収まり、どのノードとその名前にも、そのステップの通り道にも重ならない', () => {
+    target.steps.forEach((step, index) => {
+      if (!step.gesture) return;
+      const placement = getGesturePlacement(layout, index);
+      const path = layout.paths[index];
+      if (!placement || !path) throw new Error('前提が崩れています');
+      const card = gestureRect(placement.center, layout);
+      expect(card.cx - card.halfWidth).toBeGreaterThanOrEqual(0);
+      expect(card.cx + card.halfWidth).toBeLessThanOrEqual(stageWidth);
+      expect(card.cy - card.halfHeight).toBeGreaterThanOrEqual(0);
+      expect(card.cy + card.halfHeight).toBeLessThanOrEqual(stageHeight);
+      for (const point of Object.values(layout.nodes)) {
+        expect(rectsOverlap(card, nodeRect(point, layout))).toBe(false);
+        expect(rectsOverlap(card, labelRect(point, layout))).toBe(false);
+      }
+      for (let sample = 0; sample <= 20; sample += 1) {
+        const point = toUnitPoint(pointOnPath(path, sample / 20), layout);
+        expect(rectsOverlap(card, { cx: point.x, cy: point.y, halfWidth: assetHalf, halfHeight: assetHalf })).toBe(false);
+      }
+    });
+  });
+
+  it('アセットの通り道は、両端ではないノードとその名前に重ならない', () => {
+    target.steps.forEach((step, index) => {
+      const motion = getAssetMotion(target, layout, index, 'normal');
+      if (!motion) throw new Error('動きがありません');
+      const others = Object.entries(layout.nodes).filter(([id]) => id !== step.from && id !== step.to);
+      for (const point of motion.points) {
+        const unit = toUnitPoint(point, layout);
+        const asset = { cx: unit.x, cy: unit.y, halfWidth: assetHalf, halfHeight: assetHalf };
+        for (const [id, node] of others) {
+          expect(rectsOverlap(asset, nodeRect(node, layout)), `ステップ${step.step}が${id}に重なる`).toBe(false);
+          expect(rectsOverlap(asset, labelRect(node, layout)), `ステップ${step.step}が${id}の名前に重なる`).toBe(false);
+        }
+      }
+    });
   });
 });

@@ -20,7 +20,8 @@ import {
  * 観点: 再生前・防御配置はすべて通常 / 攻撃中は攻撃者が危険 / 到着で被害が出る（移動中はまだ出ない）/
  *       被害は積み重なる / ブロックで守られる・阻止される / すり抜けでスロットが突破される / 複数スロット /
  *       着いた瞬間の演出（ADR-010：出す場所・輪が必ず1つ以上あること）/ 持ち出しのステップ /
- *       ステップの初めのしぐさ（ADR-013：出すステップ・出さない場面）
+ *       ステップの初めのしぐさ（ADR-013：出すステップ・出さない場面）/
+ *       攻撃する側のノード（偽サイト：攻撃者と同じ規則。ADR-016）
  */
 
 const scenario = phishingScenario();
@@ -240,6 +241,40 @@ describe('着いた瞬間の演出（getStepImpact）', () => {
       const impact = getStepImpact(scenario, state, 'arrived');
       if (impact) expect(impact.rings.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('攻撃する側のノード（偽サイト：ADR-016）', () => {
+  /** 同梱シナリオに偽サイトを足し、パスワードの届く先を攻撃者から偽サイトへ変えたもの */
+  const withFakeSite = toScenario(
+    createPhishingInputWith((draft) => {
+      draft.nodes.push({ id: 'fake', type: 'fake_site', label: '偽サイト', x: 50, y: 20, tooltip: '本物そっくりの偽のログイン画面。' });
+      draft.steps[1].to = 'fake';
+    }),
+  );
+
+  it('攻撃が始まると、偽サイトも攻撃者と同じく「攻撃中」になる（まだ関わっていないステップでも）', () => {
+    const state = run(withFakeSite, [{ type: 'play' }]);
+    const statuses = getStageStatuses(withFakeSite, state, 'moving');
+    expect(statuses.nodes.fake).toBe('danger');
+    expect(statuses.nodes.attacker).toBe('danger');
+    expect(statuses.nodes.server).toBe('normal');
+  });
+
+  it('偽サイトに届いても、被害の演出（揺れ・赤い輪）を出さない', () => {
+    const state = run(withFakeSite, [NEXT]);
+    expect(withFakeSite.steps[state.stepIndex]?.to).toBe('fake');
+    expect(getStepImpact(withFakeSite, state, 'arrived')).toBeNull();
+    // 送った側の社員は被害のまま
+    expect(getStageStatuses(withFakeSite, state, 'arrived').nodes.employee).toBe('danger');
+  });
+
+  it('正解で止めると、偽サイトも攻撃者と同じく「阻止された」になる', () => {
+    const state = verifyAt(withFakeSite, { auth_gate: 'mfa' }, 2);
+    const statuses = getStageStatuses(withFakeSite, state, 'arrived');
+    expect(statuses.nodes.fake).toBe('protected');
+    expect(statuses.nodes.attacker).toBe('protected');
+    expect(statuses.nodes.server).toBe('protected');
   });
 });
 

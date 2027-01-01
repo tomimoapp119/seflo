@@ -4,10 +4,14 @@ import { AttackerIcon } from './AttackerIcon.tsx';
 import { EmployeePcIcon } from './EmployeePcIcon.tsx';
 import { FakeLoginScreen } from './FakeLoginScreen.tsx';
 import { FakeMailAsset } from './FakeMailAsset.tsx';
+import { FakeSiteIcon } from './FakeSiteIcon.tsx';
 import { LeakedDataAsset } from './LeakedDataAsset.tsx';
 import { MfaShieldIcon } from './MfaShieldIcon.tsx';
+import { OneTimeCodeIcon } from './OneTimeCodeIcon.tsx';
+import { PasskeyIcon } from './PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from './PasswordRefreshIcon.tsx';
 import { StolenPasswordAsset } from './StolenPasswordAsset.tsx';
+import { StolenSessionAsset } from './StolenSessionAsset.tsx';
 import { VaultServerIcon } from './VaultServerIcon.tsx';
 import type { GestureVisualProps, StatusIconProps } from './types.ts';
 
@@ -25,17 +29,21 @@ export const NODE_ICONS = {
   attacker: AttackerIcon,
   user_pc: EmployeePcIcon,
   vault_server: VaultServerIcon,
+  fake_site: FakeSiteIcon,
 } satisfies Record<NodeType, IconComponent>;
 
 export const DEFENSE_ICON_COMPONENTS = {
   shield_phone: MfaShieldIcon,
   key_refresh: PasswordRefreshIcon,
+  passkey: PasskeyIcon,
+  one_time_code: OneTimeCodeIcon,
 } satisfies Record<DefenseIcon, IconComponent>;
 
 export const ASSET_ICONS = {
   fake_mail: FakeMailAsset,
   stolen_password: StolenPasswordAsset,
   leaked_data: LeakedDataAsset,
+  stolen_session: StolenSessionAsset,
 } satisfies Record<AssetType, IconComponent>;
 
 /** steps[].gesture → しぐさの吹き出し（状態を持たないため、ほかの対応表と型を分ける） */

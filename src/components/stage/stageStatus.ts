@@ -1,5 +1,11 @@
 import { getStepOutcomeAt, type PlayerState } from '../../domain/scenarioPlayer.ts';
-import { isDefendableStep, type GestureType, type Scenario, type ScenarioStep } from '../../schemas/scenario.ts';
+import {
+  ATTACKER_SIDE_NODE_TYPES,
+  isDefendableStep,
+  type GestureType,
+  type Scenario,
+  type ScenarioStep,
+} from '../../schemas/scenario.ts';
 import type { IconStatus } from '../icons/types.ts';
 
 /**
@@ -36,9 +42,14 @@ export interface StageStatuses {
   readonly asset: IconStatus;
 }
 
-/** 攻撃者のノードの ID */
+/**
+ * 攻撃する側のノード（攻撃者と、攻撃者が用意した偽サイト）の ID
+ * 以下の規則の「攻撃者」は、この ID の集まりを指す（ADR-016）
+ */
 function getAttackerIds(scenario: Scenario): ReadonlySet<string> {
-  return new Set(scenario.nodes.filter((node) => node.type === 'attacker').map((node) => node.id));
+  return new Set(
+    scenario.nodes.filter((node) => ATTACKER_SIDE_NODE_TYPES.includes(node.type)).map((node) => node.id),
+  );
 }
 
 /** そのステップを守るスロット（正解の防御パーツがそのステップの blockedBy と一致するスロット） */

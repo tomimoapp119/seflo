@@ -23,12 +23,12 @@
 | ルート | `src/App.tsx` | URL の `#` と読み込み結果で、一覧・学習画面・エラー画面を出す。進捗（`useProgress`）を持ち、両方の画面へ配る。タブの題名と、切り替えたかどうか | 画面の状態を別に持たず、URL を元にする（ADR-015） |
 | 画面の切り替え | `src/navigation/appRoute.ts`・`src/hooks/useLocationHash.ts`・`src/hooks/useScreenEntryFocus.ts` | `#` の後ろの読み取り・出す画面の決め方・タブの題名（純粋関数）、`hashchange` の購読、切り替えた後の見出しへのフォーカス | シナリオが1つだけなら一覧を飛ばす。最初の画面ではフォーカスを動かさない（ADR-015） |
 | シナリオデータ | `src/data/scenarios/*.json`・`src/data/loadScenarios.ts` | 同梱 JSON を集めて検証し、`order` の順に並べる | 型の付いていない値として受け取り Zod で検証（ADR-003）。`id`・`order` はファイルをまたいで重複させない（ADR-015） |
-| スキーマ | `src/schemas/scenario.ts`・`src/schemas/zodConfig.ts` | シナリオの形・相互チェック・SVG がある値の一覧・見本に使えるドメインの検査（`isReservedExampleHost`）。Zod の全体の設定（文字列からコードを作らない `jitless`） | 値を足したら対応表（`registry.ts`）も足す。スキーマを作るファイルは先頭で `zodConfig.ts` を読み込む（ADR-014） |
+| スキーマ | `src/schemas/scenario.ts`・`src/schemas/zodConfig.ts` | シナリオの形・相互チェック・SVG がある値の一覧・攻撃する側のノードの種類（`ATTACKER_SIDE_NODE_TYPES`：ADR-016）・見本に使えるドメインの検査（`isReservedExampleHost`）。Zod の全体の設定（文字列からコードを作らない `jitless`） | 値を足したら対応表（`registry.ts`）も足す。スキーマを作るファイルは先頭で `zodConfig.ts` を読み込む（ADR-014） |
 | 再生ロジック | `src/domain/scenarioPlayer.ts` | フェーズ・ステップの状態遷移（純粋な reducer）、勝敗・解説文・防げた理由を出すパーツのセレクター | タイマーを持たない。勝敗は保存せず計算（ADR-004 / ADR-007） |
 | フック | `src/hooks/useScenarioPlayer.ts`・`useProgress.ts`・`useMediaQuery.ts`・`usePlayerKeyboard.ts` | 自動再生のタイマー、進捗の読み書き（`App` から使う）、画面幅・動きの設定、キー操作 | `useScenarioPlayer` はタイマーだけ（ADR-004） |
 | 進捗 | `src/data/progressStorage.ts` | `localStorage` の読み書きと検証 | 例外を投げない。保存値をログに出さない（ADR-010） |
 | 画面 | `src/components/MainScreen.tsx`・`src/components/ScenarioListScreen.tsx` | 学習画面の組み立て。表示だけの状態（再生を始めたか・着いたか・演出が終わったか・ポップアップ）。シナリオ一覧（番号・シナリオ名・説明・クリア済みの目印） | 再生の状態は reducer に任せる（ADR-009）。クリアの記録は `App` から受け取る（ADR-015） |
-| ステージ | `src/components/stage/` | 座標の計算（`stageGeometry.ts`：弧・スロット・アセットの経路・しぐさの吹き出しの位置）、イラストの状態・演出・しぐさを出すかの規則（`stageStatus.ts`）、描画（しぐさの吹き出しは `StepGesture.tsx`） | 規則は純粋関数でテストする（ADR-009 / ADR-010 / ADR-013） |
+| ステージ | `src/components/stage/` | 座標の計算（`stageGeometry.ts`：弧・スロット・アセットの経路・しぐさの吹き出しの位置・縦並びの高さの上限）、イラストの状態・演出・しぐさを出すかの規則（`stageStatus.ts`。攻撃する側は攻撃者と偽サイト）、描画（しぐさの吹き出しは `StepGesture.tsx`） | 規則は純粋関数でテストする。同梱の全シナリオで重ならないことも確かめる（ADR-009 / ADR-010 / ADR-013 / ADR-016） |
 | 操作部品 | `src/components/controls/`・`layout/`・`ui/` | 再生バー・防御パーツの選択・結果パネル・ヘッダー・フッター（情報を集めない旨・窓口。URL は `src/config/support.ts`）・ボタンの見た目 | 活性はセレクターの結果をそのまま使う |
 | 手口のふりかえり | `src/components/lure/LurePanel.tsx` | 「なぜ引っかかってしまうのか」（偽メールの見本と番号付きの理由） | 中身はシナリオの `lure` だけ。押せる要素を作らない（ADR-011） |
 | 防げた理由 | `src/components/explainer/DefenseExplainerPanel.tsx`・`src/components/ui/NumberBadge.tsx` | 「なぜ〇〇で防げたのか」（攻撃者が通る関門と番号付きの理由・気を付けること） | 出す条件はセレクター `getDefenseExplanations`（成功したときだけ：ADR-012） |
