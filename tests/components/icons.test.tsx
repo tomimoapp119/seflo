@@ -7,8 +7,11 @@ import { ClearedMarkIcon } from '../../src/components/icons/ClearedMarkIcon.tsx'
 import { EmployeePcIcon } from '../../src/components/icons/EmployeePcIcon.tsx';
 import { FakeLoginScreen } from '../../src/components/icons/FakeLoginScreen.tsx';
 import { FakeMailAsset } from '../../src/components/icons/FakeMailAsset.tsx';
+import { FakeSiteIcon } from '../../src/components/icons/FakeSiteIcon.tsx';
 import { LeakedDataAsset } from '../../src/components/icons/LeakedDataAsset.tsx';
 import { MfaShieldIcon } from '../../src/components/icons/MfaShieldIcon.tsx';
+import { OneTimeCodeIcon } from '../../src/components/icons/OneTimeCodeIcon.tsx';
+import { PasskeyIcon } from '../../src/components/icons/PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from '../../src/components/icons/PasswordRefreshIcon.tsx';
 import {
   LOGO_FLOW_MAIN_PATH,
@@ -17,8 +20,9 @@ import {
   SefloLogo,
 } from '../../src/components/icons/SefloLogo.tsx';
 import { StolenPasswordAsset } from '../../src/components/icons/StolenPasswordAsset.tsx';
+import { StolenSessionAsset } from '../../src/components/icons/StolenSessionAsset.tsx';
 import { VaultServerIcon } from '../../src/components/icons/VaultServerIcon.tsx';
-import { PALETTE_COLORS } from '../../src/components/icons/palette.ts';
+import { PALETTE, PALETTE_COLORS } from '../../src/components/icons/palette.ts';
 import { ASSET_ICONS, DEFENSE_ICON_COMPONENTS, GESTURE_VISUALS, NODE_ICONS } from '../../src/components/icons/registry.ts';
 import { ICON_STATUSES, type GestureTail, type StatusIconProps } from '../../src/components/icons/types.ts';
 import { ASSET_TYPES, DEFENSE_ICONS, GESTURE_TYPES, NODE_TYPES } from '../../src/schemas/scenario.ts';
@@ -35,11 +39,15 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['AttackerIcon', AttackerIcon],
   ['EmployeePcIcon', EmployeePcIcon],
   ['VaultServerIcon', VaultServerIcon],
+  ['FakeSiteIcon', FakeSiteIcon],
   ['FakeMailAsset', FakeMailAsset],
   ['StolenPasswordAsset', StolenPasswordAsset],
   ['LeakedDataAsset', LeakedDataAsset],
+  ['StolenSessionAsset', StolenSessionAsset],
   ['MfaShieldIcon', MfaShieldIcon],
   ['PasswordRefreshIcon', PasswordRefreshIcon],
+  ['PasskeyIcon', PasskeyIcon],
+  ['OneTimeCodeIcon', OneTimeCodeIcon],
 ];
 
 function renderSvg(element: ReactElement): SVGSVGElement {
@@ -129,8 +137,36 @@ describe('ノードの表情', () => {
     expect(renderSvg(<VaultServerIcon status="protected" />).querySelector('[data-vault="closed"]')).not.toBeNull();
   });
 
+  it('偽サイトは、攻撃中は盗んだ伏せ字と写し取る破線を出し、阻止されると空の灰色の画面になる', () => {
+    const danger = renderSvg(<FakeSiteIcon status="danger" />);
+    expect(danger.querySelector('[data-site="danger"]')?.querySelectorAll('circle')).toHaveLength(3);
+    expect(renderSvg(<FakeSiteIcon status="protected" />).querySelector('[data-site="protected"]')?.childElementCount).toBe(0);
+    expect(renderSvg(<FakeSiteIcon status="normal" />).querySelector('[data-site="normal"]')?.childElementCount).toBe(0);
+  });
+
+  it('偽サイトには文字を描かない（実在のロゴ・アドレスを描かない：ADR-013 と同じ）', () => {
+    for (const status of ICON_STATUSES) {
+      expect(renderSvg(<FakeSiteIcon status={status} />).querySelector('text')).toBeNull();
+    }
+  });
+
+  it('通行証は、写しの1枚を重ね、どの状態でもログイン済みのチェックを描く（緑を使わない）', () => {
+    for (const status of ICON_STATUSES) {
+      const svg = renderSvg(<StolenSessionAsset status={status} />);
+      expect(svg.querySelector('[data-copy]')).not.toBeNull();
+      const checkColor = svg.querySelector('[data-session-check]')?.getAttribute('stroke');
+      expect([PALETTE.safe.fill, PALETTE.safe.line]).not.toContain(checkColor);
+    }
+  });
+
+  it('確認コードは、文字を使わず丸6つで数字を表す', () => {
+    const svg = renderSvg(<OneTimeCodeIcon />);
+    expect(svg.querySelector('[data-code-digits]')?.querySelectorAll('circle')).toHaveLength(6);
+    expect(svg.querySelector('text')).toBeNull();
+  });
+
   it('防御パーツは突破されるとひびが入り、作動中は光る', () => {
-    for (const Icon of [MfaShieldIcon, PasswordRefreshIcon]) {
+    for (const Icon of [MfaShieldIcon, PasswordRefreshIcon, PasskeyIcon, OneTimeCodeIcon]) {
       expect(renderSvg(<Icon status="danger" />).querySelector('[data-crack]')).not.toBeNull();
       expect(renderSvg(<Icon status="protected" />).querySelector('[data-glow]')).not.toBeNull();
       expect(renderSvg(<Icon status="normal" />).querySelector('[data-crack], [data-glow]')).toBeNull();

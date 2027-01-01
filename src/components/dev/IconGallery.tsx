@@ -3,11 +3,15 @@ import { AttackerIcon } from '../icons/AttackerIcon.tsx';
 import { EmployeePcIcon } from '../icons/EmployeePcIcon.tsx';
 import { FakeLoginScreen } from '../icons/FakeLoginScreen.tsx';
 import { FakeMailAsset } from '../icons/FakeMailAsset.tsx';
+import { FakeSiteIcon } from '../icons/FakeSiteIcon.tsx';
 import { LeakedDataAsset } from '../icons/LeakedDataAsset.tsx';
 import { MfaShieldIcon } from '../icons/MfaShieldIcon.tsx';
+import { OneTimeCodeIcon } from '../icons/OneTimeCodeIcon.tsx';
+import { PasskeyIcon } from '../icons/PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from '../icons/PasswordRefreshIcon.tsx';
 import { SefloLogo } from '../icons/SefloLogo.tsx';
 import { StolenPasswordAsset } from '../icons/StolenPasswordAsset.tsx';
+import { StolenSessionAsset } from '../icons/StolenSessionAsset.tsx';
 import { VaultServerIcon } from '../icons/VaultServerIcon.tsx';
 import { ICON_STATUSES, type GestureTail, type IconStatus, type StatusIconProps } from '../icons/types.ts';
 
@@ -24,11 +28,15 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'AttackerIcon', label: '攻撃者', Icon: AttackerIcon },
   { name: 'EmployeePcIcon', label: '社員のPC', Icon: EmployeePcIcon },
   { name: 'VaultServerIcon', label: '社内サーバー', Icon: VaultServerIcon },
+  { name: 'FakeSiteIcon', label: '偽サイト', Icon: FakeSiteIcon },
   { name: 'FakeMailAsset', label: '偽メール', Icon: FakeMailAsset },
   { name: 'StolenPasswordAsset', label: '盗まれた鍵', Icon: StolenPasswordAsset },
   { name: 'LeakedDataAsset', label: '持ち出された情報', Icon: LeakedDataAsset },
+  { name: 'StolenSessionAsset', label: '写し取られた通行証', Icon: StolenSessionAsset },
   { name: 'MfaShieldIcon', label: '多要素認証（MFA）', Icon: MfaShieldIcon },
   { name: 'PasswordRefreshIcon', label: '定期的なパスワード変更', Icon: PasswordRefreshIcon },
+  { name: 'PasskeyIcon', label: 'パスキー', Icon: PasskeyIcon },
+  { name: 'OneTimeCodeIcon', label: '確認コード', Icon: OneTimeCodeIcon },
 ];
 
 /** しぐさの吹き出しは状態を持たないため、しっぽの向きごとに並べる（ADR-013） */

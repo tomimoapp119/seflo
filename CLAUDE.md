@@ -11,10 +11,10 @@
 ## 技術スタック・開発フェーズ
 - React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
 - テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
-- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。次は Phase 2 の候補（GitHub の Issue #6 → #5。#4 のしぐさ・シナリオ一覧画面は対応済み：ADR-013・ADR-015）
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。次は Phase 2 の候補（GitHub の Issue #5。#4 のしぐさ・シナリオ一覧画面・#6 の中継型のフィッシングとパスキーは対応済み：ADR-013・ADR-015・ADR-016）
 
 ## 主なファイル
-- `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）
+- `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）・攻撃する側のノードの種類（`ATTACKER_SIDE_NODE_TYPES`）
 - `src/data/scenarios/*.json`：シナリオ本体（置くだけで自動登録。ファイル名＝`id`。一覧の並びは `order`）／`src/data/loadScenarios.ts`：読み込みと検証・`order` の順に並べる
 - `src/domain/scenarioPlayer.ts`：再生の状態遷移（純粋な reducer）と、勝敗・解説文などのセレクター
 - `src/hooks/useScenarioPlayer.ts`：タイマーだけを持つ薄いフック
@@ -48,6 +48,7 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - 防御パーツの `tooltip` に答えのヒントを書かない。理由は `feedback` に書く（要件定義書 3.5）。手口のふりかえり（`lure`）にも、どの防御が効くかは書かない。
 - 防げた理由（`explainer`）は正解のパーツにだけ書き、成功したときだけ出す（誤答で答えを見せない）。防御が万能だと誤解させないよう `caution` を添える。`caution` の「なぜ？」を掘り下げる `cautionDetail` は、はじめは閉じた欄で出す（ADR-012）。
 - 偽メールの見本のアドレス・リンク先は、例示用のドメイン（example.com・〇〇.example など）だけを使う。スキーマが検査する。見本は押せる要素にしない（ADR-011）。
+- 攻撃者が用意したノード（偽サイトなど）は攻撃する側の種類にし、状態は攻撃者と同じ規則にする（届いても被害にしない）。縦並びの高さはノード3つ分で止め、4つ以上は段とイラストを同じ割合で縮める。同梱の全シナリオで重ならないことをテストで確かめる（ADR-016）。
 - しぐさ（ステップの `gesture`）はシナリオ JSON で指定し、吹き出しは移動の時間の中で見せる（1ステップの長さ・着いた後の時間を変えない）。偽のログイン画面の見本には、文字・実在のロゴ・アドレスを描かない（ADR-013）。
 - ステップ再生の状態遷移は純粋な reducer に置き、`useScenarioPlayer` はタイマーだけを持つ（ADR-004）。
 - 画面は URL の `#` の後ろだけで決める（一覧 `#/`・学習画面 `#/scenario/<id>`）。ルーターのライブラリは使わない。シナリオが1つだけの間は一覧を飛ばす。シナリオの `order`（一覧の並び）はファイルをまたいで重ねない。`id` は進捗と URL に使うため公開後に変えない（ADR-015）。
