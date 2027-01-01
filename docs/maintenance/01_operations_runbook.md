@@ -1,6 +1,6 @@
 # 01. 運用手順（ランブック：Seflo）
 
-- **作成日**：2026-12-31 / **最終更新日**：2026-12-31
+- **作成日**：2026-12-31 / **最終更新日**：2027-01-01
 - サーバー・DB を持たない静的サイトのため、定常の運用作業は「依存の更新」と「Node.js の更新」だけ（ADR-001）。
 
 ## 1. 変更の手順（ITGC：変更管理）
@@ -39,13 +39,18 @@ npm audit --omit=dev --audit-level=high
 
 ### C. Node.js を更新する（年1回）
 - `.github/workflows/ci.yml` の `node-version` と、ホスティングのビルド設定の Node.js を LTS 版へ上げる。`package.json` の `engines` も合わせる。
+- あわせて、CI のアクション（`actions/checkout`・`actions/setup-node`・`gitleaks/gitleaks-action`）の版を見直す。アクションは、アプリとは別に、それぞれ決まった版の Node.js の上で動く。その版が GitHub の実行環境で使えなくなると、アクションは新しい版の Node.js で無理に動かされ（2027-01-01 時点の扱い）、いつ動かなくなってもおかしくない状態になる。CI が止まると、`main` へ何も入れられなくなる（ブランチ保護で CI の通過が必須のため）。
+  1. **警告を見る**：GitHub の Actions で直近の実行を開き、Annotations に「Node.js XX is deprecated」の警告が出ていないかを見る。出ていれば、その版を対象にしたアクションを上げる合図。
+  2. **版を選ぶ**：各アクションのリリース（GitHub の Releases）で、新しいメジャー版が動く Node.js の版（`action.yml` の `runs.using`）と、互換性の崩れる変更（Breaking Changes）を読む。
+  3. **上げる**：`ci.yml` の `@vN` を書き換え、作業ブランチのプルリクエストで CI の2ジョブが通り、警告が消えたことを確かめる。ジョブの名前（`name:`）は変えない（ブランチ保護が名前で必須の検査を決めているため）。
+- 記録：2027-01-01 に、Node.js 20 の非推奨の警告を受けて、checkout v4 → v7・setup-node v4 → v7・gitleaks-action v2 → v3（いずれも Node.js 24 で動く）へ上げた。
 
 ## 3. 公開とロールバック（公開前ゲートで設定）
 
 | 作業 | 手順（Cloudflare Pages を想定。設定時に公式ドキュメントで画面名を確かめる） |
 |---|---|
 | 初回の設定 | 設定済み（2026-12-31、プロジェクト `seflo`）。Workers & Pages → Create application → 画面下の Pages へのリンク → Import an existing Git repository で作る（最初の選択肢から進むと Workers になる）。ビルドコマンド `npm run build`、出力先 `dist`、環境変数 `NODE_VERSION=24`（CI と同じ）。本番ブランチは `main` |
-| ビルド回数の節約 | Settings → Build → Branch control の Preview branch を None にし、`main` だけをビルドする（無料枠：月500回。同時に動くビルドはアカウントで1つ） |
+| ビルド回数の節約 | Settings → Build → Branch control の Preview branch を None にし、`main` だけをビルドする（無料枠：月500回。同時に動くビルドはアカウントで1つ）。アカウントはほかのアプリと共有しているため、ビルドの回数と順番待ちはほかのアプリの分と合わせて考える（[06 コスト内訳](06_cost_breakdown_and_unit_economics.md) の 3） |
 | ロールバック | Deployments → All deployments で、戻したい本番のデプロイの「…」→ Rollback to this deployment。戻せるのはビルドに成功した本番のデプロイだけ。その後、原因の修正を `main` へ入れる |
 | デプロイごとの URL | デプロイごとに `https://<番号>.seflo.pages.dev` が作られ、新しい版を出したあとも開ける。不具合のある版は、ロールバックのあとに Deployments からそのデプロイを消して URL を閉じる。利用者に伝えるのは本番の https://seflo.pages.dev だけ |
 | 公開を止める | ホスティングの管理画面でプロジェクトを停止（または削除）する |
@@ -54,8 +59,8 @@ npm audit --omit=dev --audit-level=high
 
 | 頻度 | 内容 | 場所 |
 |---|---|---|
-| 毎月 | 依存の脆弱性監査、CI の失敗がないか | `npm audit --omit=dev --audit-level=high`、GitHub Actions |
-| 年1回 | Node.js の LTS 更新、無料枠の条件の見直し | [06 コスト内訳](06_cost_breakdown_and_unit_economics.md) |
+| 毎月 | 依存の脆弱性監査、CI の失敗や警告（Annotations）がないか | `npm audit --omit=dev --audit-level=high`、GitHub Actions |
+| 年1回 | Node.js の LTS 更新と CI のアクションの版の見直し（上の 2-C）、無料枠の条件の見直し（ほかのアプリと共有している分を含む） | [06 コスト内訳](06_cost_breakdown_and_unit_economics.md) |
 | 年1回 | アカウントの二要素認証・権限の棚卸し | [08 権限と引き継ぎ](08_access_and_handover_checklist.md) |
 
 ## 5. 障害の重大度と記録

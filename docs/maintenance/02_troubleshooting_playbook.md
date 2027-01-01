@@ -1,6 +1,6 @@
 # 02. トラブル対応（Seflo）
 
-- **作成日**：2026-12-31 / **最終更新日**：2026-12-31
+- **作成日**：2026-12-31 / **最終更新日**：2027-01-01
 - コンソールのログは `[Seflo:場所]` で始まる。開発者ツールのコンソールで `Seflo:` と絞り込むと探しやすい。
 
 ## 1. 画面に出る症状
@@ -34,3 +34,11 @@
 | Dependency vulnerability audit | 依存に高深刻度の脆弱性 | `npm audit` で該当パッケージを確かめ、更新を判断する（01 の 2-B） |
 | Unit tests / Typecheck / Build | コードの不具合 | 手元で同じコマンドを実行して直す |
 | Verify no public source maps | `dist/` に `.map` が出た | `vite.config.ts` の `build.sourcemap: false` を確かめる |
+| （警告）Annotations に「Node.js XX is deprecated … being forced to run on Node.js YY」 | CI のアクションが、サポートの終わる版の Node.js を対象にしている。今は新しい版で無理に動かされているだけで、いつ動かなくなってもおかしくない | 失敗する前に、そのアクションを新しいメジャー版へ上げる（[01 運用手順](01_operations_runbook.md) の 2-C） |
+
+## 4. 公開（Cloudflare Pages）の症状
+
+| 症状 | 原因 | 対処 |
+|---|---|---|
+| `main` へ入れたのに、ビルドがなかなか始まらない（順番待ちのまま） | 同時に動くビルドは、アカウントで1つ。アカウントを共有しているほかのアプリのビルドが動いている | 待てば順に動く。急ぎの不具合なら、先に前の正常なデプロイへロールバックする（[01 運用手順](01_operations_runbook.md) の 3・[06 コスト内訳](06_cost_breakdown_and_unit_economics.md) の 3） |
+| `main` へ入れても、ビルドが始まらない（一覧に出てこない） | GitHub との連携の対象リポジトリの一覧から `seflo` が外れた（ほかのアプリの設定を変えたときなど） | GitHub の Settings → Applications → Installed GitHub Apps の「Cloudflare Workers and Pages」→ Configure で、`seflo` が選ばれているかを確かめる（画面名は変わることがある）（[08 権限と引き継ぎ](08_access_and_handover_checklist.md)） |
