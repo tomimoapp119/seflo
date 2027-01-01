@@ -186,7 +186,12 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
         {showLure && scenario.lure && <LurePanel ref={lurePanelRef} lure={scenario.lure} />}
 
         {showResult && derived.verifyResult && (
-          <VerifyResultPanel result={derived.verifyResult} onRetry={actions.retry} onReplayAttack={actions.goToAttack} />
+          <VerifyResultPanel
+            result={derived.verifyResult}
+            onRetry={actions.retry}
+            onReplayAttack={actions.goToAttack}
+            reducedMotion={reducedMotion}
+          />
         )}
 
         {/* 防げた理由の詳しい説明は、結果パネルと同時に出す（成功したときだけ中身がある：ADR-012） */}

@@ -449,7 +449,7 @@ describe('parseScenario：防げた理由の説明（defenseOptions[].explainer�
     const explainer = result.scenario.defenseOptions.find((option) => option.id === 'mfa')?.explainer;
     expect(explainer?.gates).toHaveLength(2);
     expect(explainer?.points).toHaveLength(4);
-    expect(explainer?.caution).toContain('何度届いても承認しない');
+    expect(explainer?.caution).toContain('MFAでも防げません');
   });
 
   it('explainer と caution は省略できる', () => {
