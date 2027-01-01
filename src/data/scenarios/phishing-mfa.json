@@ -117,6 +117,7 @@
       "from": "employee",
       "to": "attacker",
       "asset": "stolen_password",
+      "gesture": "enter_credentials",
       "caption": "リンク先は本物そっくりの偽サイト。いつも通り入力したパスワードが盗まれます。"
     },
     {
@@ -125,9 +126,16 @@
       "to": "server",
       "asset": "stolen_password",
       "blockedBy": "mfa",
-      "captionVulnerable": "盗んだパスワードだけで社内サーバーに侵入成功！情報が流出します。",
+      "captionVulnerable": "盗んだパスワードだけで、社内サーバーに入り込まれてしまいます！",
       "captionProtected": "パスワードは合致しても、手元のスマホ承認（MFA）がなくブロック！",
       "captionWrongDefense": "定期変更していても、今盗まれたパスワードはそのまま使われてしまいます！"
+    },
+    {
+      "step": 4,
+      "from": "server",
+      "to": "attacker",
+      "asset": "leaked_data",
+      "caption": "入り込んだ攻撃者が、サーバーの顧客情報を外へ持ち出します。"
     }
   ],
   "lure": {

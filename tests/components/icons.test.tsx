@@ -5,7 +5,9 @@ import faviconSvg from '../../public/favicon.svg?raw';
 import { AttackerIcon } from '../../src/components/icons/AttackerIcon.tsx';
 import { ClearedMarkIcon } from '../../src/components/icons/ClearedMarkIcon.tsx';
 import { EmployeePcIcon } from '../../src/components/icons/EmployeePcIcon.tsx';
+import { FakeLoginScreen } from '../../src/components/icons/FakeLoginScreen.tsx';
 import { FakeMailAsset } from '../../src/components/icons/FakeMailAsset.tsx';
+import { LeakedDataAsset } from '../../src/components/icons/LeakedDataAsset.tsx';
 import { MfaShieldIcon } from '../../src/components/icons/MfaShieldIcon.tsx';
 import { PasswordRefreshIcon } from '../../src/components/icons/PasswordRefreshIcon.tsx';
 import {
@@ -17,15 +19,16 @@ import {
 import { StolenPasswordAsset } from '../../src/components/icons/StolenPasswordAsset.tsx';
 import { VaultServerIcon } from '../../src/components/icons/VaultServerIcon.tsx';
 import { PALETTE_COLORS } from '../../src/components/icons/palette.ts';
-import { ASSET_ICONS, DEFENSE_ICON_COMPONENTS, NODE_ICONS } from '../../src/components/icons/registry.ts';
-import { ICON_STATUSES, type StatusIconProps } from '../../src/components/icons/types.ts';
-import { ASSET_TYPES, DEFENSE_ICONS, NODE_TYPES } from '../../src/schemas/scenario.ts';
+import { ASSET_ICONS, DEFENSE_ICON_COMPONENTS, GESTURE_VISUALS, NODE_ICONS } from '../../src/components/icons/registry.ts';
+import { ICON_STATUSES, type GestureTail, type StatusIconProps } from '../../src/components/icons/types.ts';
+import { ASSET_TYPES, DEFENSE_ICONS, GESTURE_TYPES, NODE_TYPES } from '../../src/schemas/scenario.ts';
 
 /**
  * SVG イラストのテスト（要件定義書 4.2 の統一ルールを自動で守る）
  *
  * 観点: viewBox / 線幅 2.5〜3 / 端点・角の丸み / パレット外の色を使わない / 状態の目印 /
- *       読み上げ（既定は装飾扱い） / 対応表の漏れ / ファビコンとロゴの一致
+ *       読み上げ（既定は装飾扱い） / 対応表の漏れ / ファビコンとロゴの一致 /
+ *       しぐさの吹き出し（ADR-013：しっぽの向き・入力の動き・動きを減らす設定）
  */
 
 const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
@@ -34,6 +37,7 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['VaultServerIcon', VaultServerIcon],
   ['FakeMailAsset', FakeMailAsset],
   ['StolenPasswordAsset', StolenPasswordAsset],
+  ['LeakedDataAsset', LeakedDataAsset],
   ['MfaShieldIcon', MfaShieldIcon],
   ['PasswordRefreshIcon', PasswordRefreshIcon],
 ];
@@ -134,6 +138,47 @@ describe('ノードの表情', () => {
   });
 });
 
+describe('FakeLoginScreen（偽のログイン画面に入力するしぐさ）', () => {
+  const TAILS: readonly GestureTail[] = ['top', 'bottom', 'left', 'right'];
+
+  it.each(TAILS)('しっぽ %s で統一ルールを守る', (tail) => {
+    const svg = renderSvg(<FakeLoginScreen tail={tail} />);
+    expect(svg.getAttribute('viewBox')).toBe('0 0 120 120');
+    expectDesignRules(svg);
+    expect(svg.querySelector(`[data-tail="${tail}"]`)).not.toBeNull();
+  });
+
+  it('しっぽの向きごとに形が異なり、省略すると下（ノードの上に出す形）になる', () => {
+    const markups = TAILS.map((tail) => renderSvg(<FakeLoginScreen tail={tail} />).innerHTML);
+    expect(new Set(markups).size).toBe(TAILS.length);
+    expect(renderSvg(<FakeLoginScreen />).querySelector('[data-tail="bottom"]')).not.toBeNull();
+  });
+
+  it('伏せ字（●）3つと、ID・カーソルを描く', () => {
+    const svg = renderSvg(<FakeLoginScreen />);
+    expect(svg.querySelectorAll('[data-password-dot]')).toHaveLength(3);
+    expect(svg.querySelector('[data-typed="id"]')).not.toBeNull();
+    expect(svg.querySelector('[data-typed="cursor"]')).not.toBeNull();
+  });
+
+  it('時間を渡すと入力のしぐさを動かし、渡さない（動きを減らす設定）と入力し終えた姿を動かさずに出す', () => {
+    expect(renderSvg(<FakeLoginScreen playDurationS={0.6} />).querySelector('[data-typing="animate"]')).not.toBeNull();
+    const still = renderSvg(<FakeLoginScreen playDurationS={null} />);
+    expect(still.querySelector('[data-typing="static"]')).not.toBeNull();
+    for (const part of still.querySelectorAll('[data-typed]')) {
+      expect(part.getAttribute('style') ?? '').not.toContain('opacity');
+    }
+    // 時間が 0 のときも動かさない（待つ時間が取れない速さでも、入力し終えた姿は見える）
+    expect(renderSvg(<FakeLoginScreen playDurationS={0} />).querySelector('[data-typing="static"]')).not.toBeNull();
+  });
+
+  it('既定では装飾扱い（何が起きたかは解説文で伝える）で、title を渡すと名前付きの画像になる', () => {
+    expect(renderSvg(<FakeLoginScreen />).getAttribute('aria-hidden')).toBe('true');
+    render(<FakeLoginScreen title="偽のログイン画面" />);
+    expect(screen.getByRole('img', { name: '偽のログイン画面' })).toBeInTheDocument();
+  });
+});
+
 describe('ClearedMarkIcon（クリア済みの目印）', () => {
   it('viewBox 0 0 40 40 で統一ルールを守る', () => {
     const svg = renderSvg(<ClearedMarkIcon />);
@@ -171,6 +216,14 @@ describe('名前 → SVG の対応表', () => {
       const Icon = (registry as Record<string, ComponentType<StatusIconProps>>)[value];
       expect(Icon).toBeDefined();
       if (Icon) expect(renderSvg(<Icon />)).toBeInstanceOf(SVGSVGElement);
+    }
+  });
+
+  it('steps[].gesture のすべての値に、しぐさの吹き出しがある（余分な値もない）', () => {
+    expect(Object.keys(GESTURE_VISUALS).sort()).toEqual([...GESTURE_TYPES].sort());
+    for (const gesture of GESTURE_TYPES) {
+      const Visual = GESTURE_VISUALS[gesture];
+      expectDesignRules(renderSvg(<Visual />));
     }
   });
 });

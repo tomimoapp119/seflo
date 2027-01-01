@@ -12,7 +12,8 @@ import {
  *
  * 観点: 正常データ / 型・必須・未知キー / 範囲・文字数・件数の境界値 / ID の相互参照 / 正解の二重定義の整合 /
  *       手口のふりかえり（lure：省略・例示用ドメインの検査・見本の無い印・件数と文字数）/
- *       防げた理由の説明（explainer：省略・正解のパーツだけ・件数と文字数）
+ *       防げた理由の説明（explainer：省略・正解のパーツだけ・件数と文字数）/
+ *       ステップの初めのしぐさ（gesture：省略・用意された値だけ）
  */
 
 /** 検証に失敗し、指定した場所のエラーが含まれることを確かめる */
@@ -29,9 +30,12 @@ describe('parseScenario：正常データ', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.scenario.id).toBe('phishing-mfa');
-    expect(result.scenario.steps).toHaveLength(3);
+    expect(result.scenario.steps).toHaveLength(4);
     expect(isDefendableStep(result.scenario.steps[2]!)).toBe(true);
     expect(isDefendableStep(result.scenario.steps[0]!)).toBe(false);
+    // 防げなかったときに、最後に情報を持ち出すステップ（Issue #4）
+    expect(result.scenario.steps[3]).toMatchObject({ from: 'server', to: 'attacker', asset: 'leaked_data' });
+    expect(isDefendableStep(result.scenario.steps[3]!)).toBe(false);
   });
 
   it('防御スロットが複数あるシナリオを受け入れる', () => {
@@ -147,6 +151,41 @@ describe('parseScenario：形の不正（例外を投げずに失敗を返す）
         draft.steps[0].asset = 'virus';
       }),
       'steps.0.asset',
+    );
+  });
+});
+
+describe('parseScenario：ステップの初めのしぐさ（steps[].gesture）', () => {
+  it('同梱シナリオは、パスワードを盗まれるステップ（2）で入力のしぐさを見せる', () => {
+    const result = parseScenario(createPhishingInput());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.scenario.steps.map((step) => step.gesture)).toEqual([undefined, 'enter_credentials', undefined, undefined]);
+  });
+
+  it('gesture は省略でき、防御で止まりうるステップにも書ける', () => {
+    const omitted = createPhishingInputWith((draft) => {
+      delete draft.steps[1].gesture;
+    });
+    expect(parseScenario(omitted).ok).toBe(true);
+    const onDefendable = createPhishingInputWith((draft) => {
+      draft.steps[2].gesture = 'enter_credentials';
+    });
+    expect(parseScenario(onDefendable).ok).toBe(true);
+  });
+
+  it('絵が用意されていないしぐさは、その項目を指して拒否する', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.steps[1].gesture = 'open_attachment';
+      }),
+      'steps.1.gesture',
+    );
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.steps[2].gesture = '';
+      }),
+      'steps.2.gesture',
     );
   });
 });

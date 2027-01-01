@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GESTURE_PRELUDE_SHARE,
   computeArc,
   computeNodePositions,
   computeStageLayout,
   distanceInUnits,
   findTAwayFrom,
   getAssetMotion,
+  getGesturePlacement,
   getPopupPlacement,
   getStageMetrics,
   pointOnPath,
@@ -22,7 +24,9 @@ import { createPhishingInputWith, multiSlotScenario, phishingScenario, toScenari
  *
  * 観点: 横並びは JSON の座標どおり / 縦並びは x の順に等間隔 / 弧の向きとステージ内に収まること /
  *       スロットはノードと重ならず経路上にある / アセットは出発・到着でノードの顔を隠さない /
- *       ブロックはスロットの手前で当たって戻る / 吹き出しの位置
+ *       ブロックはスロットの手前で当たって戻る / 吹き出しの位置 /
+ *       しぐさ（ADR-013：出発点で待ってから同じ経路を動く・吹き出しはノード・名前・経路と重ならずステージに収まる）/
+ *       持ち出しの弧が社員のPCと名前に重ならない
  */
 
 const scenario = phishingScenario();
@@ -244,5 +248,171 @@ describe('吹き出しの位置', () => {
     const below = getPopupPlacement({ x: 50, y: 83 }, size, layout);
     expect(below).toMatchObject({ x: 50, side: 'above' });
     expect(below.edgeY).toBeLessThan(83);
+  });
+});
+
+/** 見た目の座標の四角形（中心と半分の幅・高さ） */
+interface UnitRect {
+  readonly cx: number;
+  readonly cy: number;
+  readonly halfWidth: number;
+  readonly halfHeight: number;
+}
+
+function toUnitPoint(point: StagePoint, layout: StageLayout): StagePoint {
+  return { x: point.x * layout.metrics.aspect.width, y: point.y * layout.metrics.aspect.height };
+}
+
+function rectsOverlap(a: UnitRect, b: UnitRect): boolean {
+  return Math.abs(a.cx - b.cx) < a.halfWidth + b.halfWidth && Math.abs(a.cy - b.cy) < a.halfHeight + b.halfHeight;
+}
+
+/** ノードの四角い枠 */
+function nodeRect(point: StagePoint, layout: StageLayout): UnitRect {
+  const center = toUnitPoint(point, layout);
+  const half = radiusInUnits(layout.metrics.nodeSize, layout.metrics);
+  return { cx: center.x, cy: center.y, halfWidth: half, halfHeight: half };
+}
+
+/**
+ * ノードの下の名前（おおよそ）。名前はイラストの下に付き、幅はイラストより少し広くなりうる
+ * （高さはノードの半径の半分程度：stageGeometry.ts の LABEL_CLEARANCE と同じ考え方）
+ */
+function labelRect(point: StagePoint, layout: StageLayout): UnitRect {
+  const center = toUnitPoint(point, layout);
+  const radius = radiusInUnits(layout.metrics.nodeSize, layout.metrics);
+  const halfHeight = radius * 0.25;
+  return { cx: center.x, cy: center.y + radius + halfHeight, halfWidth: radius * 1.2, halfHeight };
+}
+
+function gestureRect(center: StagePoint, layout: StageLayout): UnitRect {
+  const unitCenter = toUnitPoint(center, layout);
+  const half = radiusInUnits(layout.metrics.gestureSize, layout.metrics);
+  return { cx: unitCenter.x, cy: unitCenter.y, halfWidth: half, halfHeight: half };
+}
+
+/** しぐさを同梱シナリオから取り除いたもの（待つ区間の有無を比べるため） */
+const withoutGesture = toScenario(
+  createPhishingInputWith((draft) => {
+    delete draft.steps[1].gesture;
+  }),
+);
+
+describe.each(['horizontal', 'vertical'] as const)('しぐさのあるステップ（%s）', (orientation) => {
+  const layout = computeStageLayout(scenario, orientation);
+  const GESTURE_STEP = 1;
+
+  it('アセットは初めの GESTURE_PRELUDE_SHARE の間は出発点で待ち、残りの時間で同じ経路を動く', () => {
+    const motion = getAssetMotion(scenario, layout, GESTURE_STEP, 'normal');
+    const plain = getAssetMotion(withoutGesture, layout, GESTURE_STEP, 'normal');
+    if (!motion || !plain) throw new Error('動きがありません');
+    expect(motion.points[0]).toEqual(motion.points[1]);
+    expect(motion.points.slice(1)).toEqual(plain.points);
+    expect(motion.times[0]).toBe(0);
+    expect(motion.times[1]).toBeCloseTo(GESTURE_PRELUDE_SHARE);
+    expect(motion.times[motion.times.length - 1]).toBe(1);
+    expect([...motion.times]).toEqual([...motion.times].sort((a, b) => a - b));
+    expect(motion.trail).toEqual(plain.trail);
+  });
+
+  it('しぐさの無いステップは待たない', () => {
+    const motion = getAssetMotion(scenario, layout, 0, 'normal');
+    if (!motion) throw new Error('動きがありません');
+    expect(motion.times[1]).toBeLessThan(GESTURE_PRELUDE_SHARE);
+    expect(motion.points[0]).not.toEqual(motion.points[1]);
+  });
+
+  it('防御で止まるステップにしぐさがあっても、待ってから同じように弾き返される', () => {
+    const onDecisive = toScenario(
+      createPhishingInputWith((draft) => {
+        draft.steps[2].gesture = 'enter_credentials';
+      }),
+    );
+    const decisiveLayout = computeStageLayout(onDecisive, orientation);
+    const motion = getAssetMotion(onDecisive, decisiveLayout, 2, 'blocked');
+    const plain = getAssetMotion(scenario, layout, 2, 'blocked');
+    if (!motion || !plain) throw new Error('動きがありません');
+    expect(motion.points.slice(1)).toEqual(plain.points);
+    expect(motion.times[1]).toBeCloseTo(GESTURE_PRELUDE_SHARE);
+    expect(motion.trail).toEqual(plain.trail);
+  });
+
+  it('吹き出しは、出発するノードの横で、ステージに収まり、どのノードとその名前にも重ならない', () => {
+    const placement = getGesturePlacement(layout, GESTURE_STEP);
+    if (!placement) throw new Error('位置がありません');
+    const card = gestureRect(placement.center, layout);
+    const width = 100 * layout.metrics.aspect.width;
+    const height = 100 * layout.metrics.aspect.height;
+    expect(card.cx - card.halfWidth).toBeGreaterThanOrEqual(0);
+    expect(card.cx + card.halfWidth).toBeLessThanOrEqual(width);
+    expect(card.cy - card.halfHeight).toBeGreaterThanOrEqual(0);
+    expect(card.cy + card.halfHeight).toBeLessThanOrEqual(height);
+    for (const point of Object.values(layout.nodes)) {
+      expect(rectsOverlap(card, nodeRect(point, layout))).toBe(false);
+      expect(rectsOverlap(card, labelRect(point, layout))).toBe(false);
+    }
+    // 出発するノード（社員のPC）のすぐ横にある
+    const employee = layout.nodes.employee;
+    if (!employee) throw new Error('前提が崩れています');
+    const nodeRadius = radiusInUnits(layout.metrics.nodeSize, layout.metrics);
+    const half = radiusInUnits(layout.metrics.gestureSize, layout.metrics);
+    expect(distanceInUnits(placement.center, employee, layout.metrics)).toBeLessThan((nodeRadius + half) * 1.8);
+  });
+
+  it('吹き出しは、そのステップの経路（アセットの通り道）に重ならない', () => {
+    const placement = getGesturePlacement(layout, GESTURE_STEP);
+    const path = layout.paths[GESTURE_STEP];
+    if (!placement || !path) throw new Error('前提が崩れています');
+    const card = gestureRect(placement.center, layout);
+    const assetHalf = radiusInUnits(layout.metrics.assetSize, layout.metrics);
+    for (let index = 0; index <= 20; index += 1) {
+      const point = toUnitPoint(pointOnPath(path, index / 20), layout);
+      expect(rectsOverlap(card, { cx: point.x, cy: point.y, halfWidth: assetHalf, halfHeight: assetHalf })).toBe(false);
+    }
+  });
+
+  it('存在しないステップの位置は null を返す', () => {
+    expect(getGesturePlacement(layout, 99)).toBeNull();
+  });
+});
+
+describe('しぐさの吹き出しの向き', () => {
+  it('弧がふくらむ側の反対に置く（横並び：左向きの通信は下へふくらむので上、縦並び：上向きは左へふくらむので右）', () => {
+    expect(getGesturePlacement(computeStageLayout(scenario, 'horizontal'), 1)?.side).toBe('above');
+    expect(getGesturePlacement(computeStageLayout(scenario, 'vertical'), 1)?.side).toBe('right');
+  });
+
+  it('その向きではステージからはみ出すときは、反対側に置き、下なら名前の分だけ離す', () => {
+    const nearTop = toScenario(
+      createPhishingInputWith((draft) => {
+        for (const node of draft.nodes) node.y = 15;
+      }),
+    );
+    const layout = computeStageLayout(nearTop, 'horizontal');
+    const placement = getGesturePlacement(layout, 1);
+    const employee = layout.nodes.employee;
+    if (!placement || !employee) throw new Error('前提が崩れています');
+    expect(placement.side).toBe('below');
+    const card = gestureRect(placement.center, layout);
+    expect(rectsOverlap(card, labelRect(employee, layout))).toBe(false);
+    expect(card.cy + card.halfHeight).toBeLessThanOrEqual(100 * layout.metrics.aspect.height);
+  });
+});
+
+describe.each(['horizontal', 'vertical'] as const)('情報の持ち出しの弧（%s）', (orientation) => {
+  it('サーバー→攻撃者の弧は、間にいる社員のPCとその名前に重ならない', () => {
+    const layout = computeStageLayout(scenario, orientation);
+    const path = layout.paths[3];
+    const employee = layout.nodes.employee;
+    if (!path || !employee) throw new Error('前提が崩れています');
+    const assetHalf = radiusInUnits(layout.metrics.assetSize, layout.metrics);
+    const motion = getAssetMotion(scenario, layout, 3, 'normal');
+    if (!motion) throw new Error('動きがありません');
+    for (const point of motion.points) {
+      const unit = toUnitPoint(point, layout);
+      const asset = { cx: unit.x, cy: unit.y, halfWidth: assetHalf, halfHeight: assetHalf };
+      expect(rectsOverlap(asset, nodeRect(employee, layout))).toBe(false);
+      expect(rectsOverlap(asset, labelRect(employee, layout))).toBe(false);
+    }
   });
 });
