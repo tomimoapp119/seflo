@@ -15,7 +15,7 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  * 観点: ヘッダーとフェーズ表示 / 3フェーズの通し操作（正解でブロック・誤答ですり抜けと再挑戦）/ 未配置ガード /
  *       イラストの状態がアセットの到着で切り替わること / 着いた瞬間の演出（衝撃波・揺れ）/
  *       入り込まれた後の持ち出し（4つ目。防げたときは再生しない）/ しぐさの吹き出し（ADR-013）/
- *       手口のふりかえり（出すタイミング・防御配置では隠す・画面へ入れるのは初回だけ）/
+ *       手口のふりかえり（出すタイミング・防御配置では隠す・画面へ入れるのは初回だけ・見本の無いシナリオの案内文：ADR-021）/
  *       防げた理由の説明（成功したときだけ・誤答では出さない）/
  *       用語ポップアップ（Esc・フォーカスの戻り・プレーンテキスト）/ キー操作（Space・左右・ボタン上では無視）/
  *       横並び・縦並び / 動きを減らす設定 / クリア済みバッジ（進捗の保存・壊れた保存データ・保存できない環境）/
@@ -1281,7 +1281,7 @@ describe('同梱のシナリオ：偽の Wi-Fi の盗み見と通信の暗号化
     expect(stage().querySelector('[data-asset="leaked_data"]')).not.toBeNull();
     // 手口のふりかえりは、偽メールの見本を付けず、理由だけを並べる
     const lure = await screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
-    expect(within(lure).getByText('攻撃者は、次のような手口でだまします。')).toBeInTheDocument();
+    expect(within(lure).getByText('この攻撃がうまくいってしまう理由を、番号で示しました。')).toBeInTheDocument();
     expect(lure.querySelector('[data-lure-mail]')).toBeNull();
     expect(within(lure).getAllByRole('listitem')).toHaveLength(3);
   });
@@ -1411,6 +1411,8 @@ describe('同梱のシナリオ：SQLインジェクションとプレースホ�
     // 手口のふりかえりは、偽メールの見本を付けず、理由だけを並べる
     const lure = await screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
     expect(lure.querySelector('[data-lure-mail]')).toBeNull();
+    // 人をだます手口ではないため、案内文は「だます」と言わない（ADR-021）
+    expect(within(lure).getByText('この攻撃がうまくいってしまう理由を、番号で示しました。')).toBeInTheDocument();
     expect(within(lure).getAllByRole('listitem')).toHaveLength(3);
   });
 
@@ -1560,6 +1562,8 @@ describe('同梱のシナリオ：ランサムウェアと切り離したバッ�
     expect(stage().querySelector('[data-asset="restored_data"]')).toBeNull();
     const lure = await screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
     expect(lure.querySelector('[data-lure-mail]')).toBeNull();
+    // 人をだます手口ではないため、案内文は「だます」と言わない（ADR-021）
+    expect(within(lure).getByText('この攻撃がうまくいってしまう理由を、番号で示しました。')).toBeInTheDocument();
     expect(within(lure).getAllByRole('listitem')).toHaveLength(4);
     expect(lure).toHaveTextContent('約3分の2は、VPN 機器でした');
   });

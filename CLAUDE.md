@@ -26,7 +26,7 @@
 - `src/components/controls/`：再生バー・防御パーツの選択・結果パネル／`src/components/layout/`：ヘッダー・フェーズ表示・フッター（情報の扱い・窓口）／`src/config/support.ts`：問題報告の窓口（Issue の URL）／`src/components/ui/`：ボタンの見た目・フォーカス
 - `src/hooks/useMediaQuery.ts`（画面幅・動きを減らす設定）、`src/hooks/usePlayerKeyboard.ts`（Space・←→）、`src/hooks/useLocationHash.ts`（`#` の購読）、`src/hooks/useScreenEntryFocus.ts`（画面を切り替えた後の見出しへのフォーカス）
 - `src/data/progressStorage.ts`（進捗の保存形式・検証・読み書き）／`src/hooks/useProgress.ts`（`App` から使うフック）
-- `src/components/lure/LurePanel.tsx`：手口のふりかえり「なぜ引っかかってしまうのか」（シナリオの `lure` から、偽メールの見本と番号付きの理由を描く：ADR-011。リンクの無い見本ではボタンとリンク先を出さない：ADR-017）
+- `src/components/lure/LurePanel.tsx`：手口のふりかえり「なぜ引っかかってしまうのか」（シナリオの `lure` から、偽メールの見本と番号付きの理由を描く：ADR-011。リンクの無い見本ではボタンとリンク先を出さない：ADR-017。見出しの下の案内文は全シナリオ共通で、見本の有無で出し分ける：ADR-021）
 - `src/components/ui/ExplanationDetails.tsx`：開け閉めできる詳しい説明の欄（気を付けること `cautionDetail` と、防げなかった理由 `failureDetail` で共通。出す条件は `getFailureDetails`：ADR-016）
 - `src/components/explainer/DefenseExplainerPanel.tsx`：防げた理由「なぜ〇〇で防げたのか」（防御パーツの `explainer` から関門と理由を描く。出す条件は `getDefenseExplanations`：ADR-012）／`src/components/ui/NumberBadge.tsx`（番号の印）
 - `src/components/errors/`（エラー画面・ErrorBoundary）／`src/utils/errorReporting.ts`（例外の要約と記録。`main.tsx` で3層を登録）
@@ -50,7 +50,7 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - 防げなかった理由の詳しい説明（`failureDetail`）は正解ではないパーツにだけ書き、失敗したときだけ、結果パネル（`role="status"`）の外に閉じた欄で出す。正解のパーツの名前は書かない（ADR-016）。
 - 防げた理由（`explainer`）は正解のパーツにだけ書き、成功したときだけ出す（誤答で答えを見せない）。防御が万能だと誤解させないよう `caution` を添える。`caution` の「なぜ？」を掘り下げる `cautionDetail` は、はじめは閉じた欄で出す（ADR-012）。
 - 偽メールの見本のアドレス・リンク先は、例示用のドメイン（example.com・〇〇.example など）だけを使う。スキーマが検査する。見本は押せる要素にしない（ADR-011）。リンク（`linkLabel`・`linkUrl`）は2つとも書くか、2つとも省く（ADR-017）。
-- 防御を選ぶ前に見える文と、誤答のときに出す文に、正解のパーツの名前（かっこの中の略語も）を書かない。同梱の全シナリオで `tests/data/loadScenarios.test.ts` が検査する。全シナリオ共通の部品の文言（結果パネルの見出しなど）は、どのシナリオの被害にも当てはまる言い方にする（ADR-017）。
+- 防御を選ぶ前に見える文と、誤答のときに出す文に、正解のパーツの名前（かっこの中の略語も）を書かない。同梱の全シナリオで `tests/data/loadScenarios.test.ts` が検査する。全シナリオ共通の部品の文言（結果パネルの見出し・手口のふりかえりの案内文など）は、どのシナリオの被害にも当てはまる言い方にする（ADR-017・ADR-021）。
 - 攻撃者が用意したノード（偽サイト・偽の Wi-Fi など）は攻撃する側の種類にし、状態は攻撃者と同じ規則にする（届いても被害にしない）。防御スロットは攻撃する側のノードの手前にも置ける（ADR-018）。縦並びの高さはノード3つ分で止め、4つ以上は段とイラストを同じ割合で縮める。同梱の全シナリオで重ならないことをテストで確かめる（ADR-016）。テストは名前の幅を見積もりで測るため、名前の長いノードはブラウザのスマホの幅でも確かめる（ADR-017）。ノードの絵は右上（状態の目印の場所）を空ける（ADR-018）。防御配置の「防御スロット」の名札は、一番狭いステージでの見積もり（`TEXT_ESTIMATES`）で、ノードの絵の枠・名前・ほかのスロットに重ならない場所を計算で選び、同梱の全シナリオでテストする。ステージの余白や、名札・名前の文字の大きさを変えたら、見積もりをブラウザで測り直す（ADR-020）。
 - 攻撃の入力が届いただけで、まだ何も起きていないステップには `harmOnArrival: false` を付け、届いても被害にしない（状態も演出も変えない）。書けるのは防御で止まりうるステップではない通常のステップだけ。どのステップに付けるかはシナリオ JSON で決める（ADR-019）。元のデータを変えずに写し取るだけで、被害を受けた側が気付けないステップ（ランサムウェアの持ち出し）にも使える（ADR-020）。
 - 防げたときに「元に戻す」ところを見せるステップは `recovery: true`（復旧のステップ）にする。勝敗を決めるステップで止まったときだけ再生し、攻撃フェーズと失敗では飛ばす。次へ・前へ・自動再生・ステップの表示は、再生するステップの一覧（`getPlaySequence`）で決め、`stepIndex` は `steps` の位置のまま。分母は攻撃の流れのステップ数で、守れたときの流れはそれを超えられない（スキーマが検査する）。復旧のステップが無いシナリオでは、一覧が今までの順番と同じになることを全シナリオでテストする（ADR-020）。
