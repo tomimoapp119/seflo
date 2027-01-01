@@ -11,16 +11,16 @@
 ## 技術スタック・開発フェーズ
 - React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
 - テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
-- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。次は Phase 2 の候補（GitHub の Issue #4〜#6）
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。次は Phase 2 の候補（GitHub の Issue #5・#6。#4 のしぐさは対応済み：ADR-013）
 
 ## 主なファイル
 - `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）
 - `src/data/scenarios/*.json`：シナリオ本体（置くだけで自動登録。ファイル名＝`id`）／`src/data/loadScenarios.ts`：読み込みと検証
 - `src/domain/scenarioPlayer.ts`：再生の状態遷移（純粋な reducer）と、勝敗・解説文などのセレクター
 - `src/hooks/useScenarioPlayer.ts`：タイマーだけを持つ薄いフック
-- `src/components/icons/`：SVG イラスト。`IconFrame.tsx`（共通の外枠・状態の目印）、`palette.ts`（使ってよい色）、`registry.ts`（名前→SVG の対応表）
+- `src/components/icons/`：SVG イラスト。`IconFrame.tsx`（共通の外枠・状態の目印）、`palette.ts`（使ってよい色）、`registry.ts`（名前→SVG の対応表。しぐさの吹き出しは `GESTURE_VISUALS`）
 - `src/components/MainScreen.tsx`：メイン学習画面。表示だけの状態（再生を始めたか・アセットが着いたか・ポップアップ）を持つ
-- `src/components/stage/`：ステージ。`stageGeometry.ts`（座標・弧・スロット位置・アセットの経路）、`stageStatus.ts`（イラストの状態と、着いた瞬間の演出の規則）は純粋関数（ADR-009 / ADR-010）
+- `src/components/stage/`：ステージ。`stageGeometry.ts`（座標・弧・スロット位置・アセットの経路・しぐさの吹き出しの位置）、`stageStatus.ts`（イラストの状態と、着いた瞬間の演出・しぐさを出すかの規則）は純粋関数（ADR-009 / ADR-010 / ADR-013）。`StepGesture.tsx`：しぐさの吹き出し
 - `src/components/controls/`：再生バー・防御パーツの選択・結果パネル／`src/components/layout/`：ヘッダー・フェーズ表示・フッター（情報の扱い・窓口）／`src/config/support.ts`：問題報告の窓口（Issue の URL）／`src/components/ui/`：ボタンの見た目・フォーカス
 - `src/hooks/useMediaQuery.ts`（画面幅・動きを減らす設定）、`src/hooks/usePlayerKeyboard.ts`（Space・←→）
 - `src/data/progressStorage.ts`（進捗の保存形式・検証・読み書き）／`src/hooks/useProgress.ts`（画面から使うフック）
@@ -45,6 +45,7 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - 防御パーツの `tooltip` に答えのヒントを書かない。理由は `feedback` に書く（要件定義書 3.5）。手口のふりかえり（`lure`）にも、どの防御が効くかは書かない。
 - 防げた理由（`explainer`）は正解のパーツにだけ書き、成功したときだけ出す（誤答で答えを見せない）。防御が万能だと誤解させないよう `caution` を添える。`caution` の「なぜ？」を掘り下げる `cautionDetail` は、はじめは閉じた欄で出す（ADR-012）。
 - 偽メールの見本のアドレス・リンク先は、例示用のドメイン（example.com・〇〇.example など）だけを使う。スキーマが検査する。見本は押せる要素にしない（ADR-011）。
+- しぐさ（ステップの `gesture`）はシナリオ JSON で指定し、吹き出しは移動の時間の中で見せる（1ステップの長さ・着いた後の時間を変えない）。偽のログイン画面の見本には、文字・実在のロゴ・アドレスを描かない（ADR-013）。
 - ステップ再生の状態遷移は純粋な reducer に置き、`useScenarioPlayer` はタイマーだけを持つ（ADR-004）。
 - 勝敗・解説文・ボタンの活性は状態に保存せず、セレクターで計算する。結果パネルは検証の再生の終わりに出す（ADR-007）。
 - 文字・線・輪郭には濃い色、塗りにはパレットの色を使う。ライトモードのみ（ADR-005）。

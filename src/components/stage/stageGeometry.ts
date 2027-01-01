@@ -37,6 +37,8 @@ export interface StageMetrics {
   readonly nodeSize: number;
   readonly assetSize: number;
   readonly slotSize: number;
+  /** しぐさの吹き出し（偽のログイン画面など）の一辺。中の入力欄が見分けられる大きさにする（ADR-013） */
+  readonly gestureSize: number;
   /**
    * 距離に対する弧のふくらみ（頂点の高さ）の割合
    * 縦並びは画面の幅が狭く、ノードの名前と防御スロットが近づきやすいため、横並びより大きくふくらませる
@@ -49,6 +51,7 @@ const HORIZONTAL_METRICS: StageMetrics = {
   nodeSize: 0.1,
   assetSize: 0.06,
   slotSize: 0.065,
+  gestureSize: 0.11,
   arcRatio: 0.25,
 };
 
@@ -74,6 +77,19 @@ const BLOCK_TRAVEL_SHARE = 0.75;
 const ASSET_KEYFRAMES = 12;
 /** t（曲線上の位置 0〜1）を探すときの刻み */
 const T_STEP = 0.005;
+/**
+ * しぐさのあるステップで、アセットが出発点で待つ割合（移動のアニメーション全体に対する割合）
+ * 設計意図: しぐさ（入力など）を見せてから出発させ、「入力したから盗まれた」の順に見せる。
+ * 待つ時間は移動の時間の中から取り、着いた後の演出の時間（ADR-010）は削らない（ADR-013）
+ */
+export const GESTURE_PRELUDE_SHARE = 0.45;
+/**
+ * しぐさの吹き出しとノードの縁の間隔（ノードの半径に対する倍率）
+ * ノードの下の名前は、イラストより少し広くなりうる（「社内サーバー」など）。横に置いたときも名前にかからない幅にする
+ */
+const GESTURE_GAP = 0.25;
+/** ノードの下の名前の高さ（ノードの半径に対する倍率）。吹き出しをノードの下に置くときに避ける */
+const LABEL_CLEARANCE = 0.55;
 
 const CENTER: StagePoint = { x: 50, y: 50 };
 
@@ -84,6 +100,7 @@ export function getStageMetrics(orientation: StageOrientation, nodeCount: number
     nodeSize: 0.22,
     assetSize: 0.14,
     slotSize: 0.15,
+    gestureSize: 0.3,
     arcRatio: 0.35,
   };
 }
@@ -293,8 +310,28 @@ export interface AssetMotion {
  * - 出発・到着はノードの中心ではなく縁に置き、ノードのイラスト（表情・金庫）を隠さない
  * - ブロック：スロットの手前で当たって弾き返される
  * - それ以外（通常・防御なし・すり抜け）：到着先まで進む。すり抜けはスロットの上を通過する
+ * - しぐさのあるステップ（steps[].gesture）：初めの GESTURE_PRELUDE_SHARE の間は出発点で待ち、残りの時間で同じ経路を動く。
+ *   アニメーション全体の長さと終わる位置は変えないため、着いた合図（onAnimationComplete）と着いた後の時間はそのまま
  */
 export function getAssetMotion(
+  scenario: Scenario,
+  layout: StageLayout,
+  stepIndex: number,
+  outcome: StepOutcome | null,
+): AssetMotion | null {
+  const motion = computeTravel(scenario, layout, stepIndex, outcome);
+  if (!motion || !scenario.steps[stepIndex]?.gesture) return motion;
+  const first = motion.points[0];
+  if (!first) return motion;
+  return {
+    points: [first, ...motion.points],
+    times: [0, ...motion.times.map((time) => GESTURE_PRELUDE_SHARE + (1 - GESTURE_PRELUDE_SHARE) * time)],
+    trail: motion.trail,
+  };
+}
+
+/** 待つ区間を含めない、出発から到着（または弾き返し）までの動き */
+function computeTravel(
   scenario: Scenario,
   layout: StageLayout,
   stepIndex: number,
@@ -331,6 +368,64 @@ export function getAssetMotion(
   const endT = findTAwayFrom(path, path.end, dockDistance, metrics, 1, 0.5);
   const points = samplePath(path, startT, endT, ASSET_KEYFRAMES);
   return { points, times: points.map((_, index) => index / (points.length - 1)), trail: path };
+}
+
+/** しぐさの吹き出しを、ノードのどちら側に出すか */
+export type GestureSide = 'above' | 'below' | 'left' | 'right';
+
+export interface GesturePlacement {
+  /** 吹き出しの中心（%） */
+  readonly center: StagePoint;
+  /** ノードから見た吹き出しの向き（吹き出しの「しっぽ」は反対側、つまりノードへ向ける） */
+  readonly side: GestureSide;
+}
+
+/** 吹き出しを置く向き（見た目の座標での単位ベクトル） */
+const SIDE_DIRECTIONS: Record<GestureSide, StagePoint> = {
+  above: { x: 0, y: -1 },
+  below: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+/**
+ * しぐさの吹き出しの位置（そのステップの出発点のノードの横）
+ * - 横並びはノードの上か下、縦並びは左か右に置く。ステージの長い辺の向きには、ほかのノードが並ぶため
+ * - そのステップの弧がふくらむ側の反対に置く。出発するアセットと通信線に重ならないようにするため
+ * - 下に置くときは、ノードの下の名前の分だけ離す。ステージからはみ出す向きは選ばない（どちらもはみ出すなら、はじめの候補）
+ */
+export function getGesturePlacement(layout: StageLayout, stepIndex: number): GesturePlacement | null {
+  const path = layout.paths[stepIndex];
+  if (!path) return null;
+  const { metrics } = layout;
+  const start = toUnits(path.start, metrics);
+  const control = toUnits(path.control, metrics);
+  const end = toUnits(path.end, metrics);
+  // 弧は中点から制御点の向きへふくらむ（直線のときは 0）
+  const bulge = { x: control.x - (start.x + end.x) / 2, y: control.y - (start.y + end.y) / 2 };
+  const candidates: readonly GestureSide[] =
+    layout.orientation === 'horizontal'
+      ? bulge.y >= 0
+        ? ['above', 'below']
+        : ['below', 'above']
+      : bulge.x >= 0
+        ? ['left', 'right']
+        : ['right', 'left'];
+
+  const nodeRadius = radiusInUnits(metrics.nodeSize, metrics);
+  const half = radiusInUnits(metrics.gestureSize, metrics);
+  const width = 100 * metrics.aspect.width;
+  const height = 100 * metrics.aspect.height;
+  const placeAt = (side: GestureSide): StagePoint => {
+    const direction = SIDE_DIRECTIONS[side];
+    const distance = nodeRadius * (1 + GESTURE_GAP + (side === 'below' ? LABEL_CLEARANCE : 0)) + half;
+    return { x: start.x + direction.x * distance, y: start.y + direction.y * distance };
+  };
+  const fits = (center: StagePoint) =>
+    center.x - half >= 0 && center.x + half <= width && center.y - half >= 0 && center.y + half <= height;
+
+  const side = candidates.find((candidate) => fits(placeAt(candidate))) ?? candidates[0] ?? 'above';
+  return { center: fromUnits(placeAt(side), metrics), side };
 }
 
 /** SVG（viewBox 0 0 100 100）の path 属性に変換する */

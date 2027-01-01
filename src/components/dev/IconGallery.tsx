@@ -1,13 +1,15 @@
 import type { ComponentType } from 'react';
 import { AttackerIcon } from '../icons/AttackerIcon.tsx';
 import { EmployeePcIcon } from '../icons/EmployeePcIcon.tsx';
+import { FakeLoginScreen } from '../icons/FakeLoginScreen.tsx';
 import { FakeMailAsset } from '../icons/FakeMailAsset.tsx';
+import { LeakedDataAsset } from '../icons/LeakedDataAsset.tsx';
 import { MfaShieldIcon } from '../icons/MfaShieldIcon.tsx';
 import { PasswordRefreshIcon } from '../icons/PasswordRefreshIcon.tsx';
 import { SefloLogo } from '../icons/SefloLogo.tsx';
 import { StolenPasswordAsset } from '../icons/StolenPasswordAsset.tsx';
 import { VaultServerIcon } from '../icons/VaultServerIcon.tsx';
-import { ICON_STATUSES, type IconStatus, type StatusIconProps } from '../icons/types.ts';
+import { ICON_STATUSES, type GestureTail, type IconStatus, type StatusIconProps } from '../icons/types.ts';
 
 /**
  * SVG イラストの見本一覧（開発時の目視確認用）
@@ -24,8 +26,17 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'VaultServerIcon', label: '社内サーバー', Icon: VaultServerIcon },
   { name: 'FakeMailAsset', label: '偽メール', Icon: FakeMailAsset },
   { name: 'StolenPasswordAsset', label: '盗まれた鍵', Icon: StolenPasswordAsset },
+  { name: 'LeakedDataAsset', label: '持ち出された情報', Icon: LeakedDataAsset },
   { name: 'MfaShieldIcon', label: '多要素認証（MFA）', Icon: MfaShieldIcon },
   { name: 'PasswordRefreshIcon', label: '定期的なパスワード変更', Icon: PasswordRefreshIcon },
+];
+
+/** しぐさの吹き出しは状態を持たないため、しっぽの向きごとに並べる（ADR-013） */
+const GESTURE_TAILS: { tail: GestureTail; label: string }[] = [
+  { tail: 'bottom', label: 'ノードの上' },
+  { tail: 'top', label: 'ノードの下' },
+  { tail: 'left', label: 'ノードの右' },
+  { tail: 'right', label: 'ノードの左' },
 ];
 
 const STATUS_LABELS: Record<IconStatus, string> = {
@@ -74,6 +85,16 @@ export function IconGallery() {
           ))}
         </tbody>
       </table>
+      <h3 className="mt-4 text-base font-bold text-slate-900">しぐさの吹き出し（FakeLoginScreen：偽のログイン画面に入力する）</h3>
+      <p className="text-xs text-slate-700">入力の動き（伏せ字が1つずつ増える）は、ステージの再生中だけ動く。ここでは入力し終えた姿を出す。</p>
+      <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {GESTURE_TAILS.map(({ tail, label }) => (
+          <li key={tail} className="text-center text-xs text-slate-700">
+            <FakeLoginScreen tail={tail} className="mx-auto h-24 w-24" title={`偽のログイン画面（${label}に出す形）`} />
+            {label}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { getStepOutcomeAt, type PlayerState } from '../../domain/scenarioPlayer.ts';
-import { isDefendableStep, type Scenario, type ScenarioStep } from '../../schemas/scenario.ts';
+import { isDefendableStep, type GestureType, type Scenario, type ScenarioStep } from '../../schemas/scenario.ts';
 import type { IconStatus } from '../icons/types.ts';
 
 /**
@@ -145,4 +145,27 @@ export function getStepImpact(scenario: Scenario, state: PlayerState, progress: 
       : shakenSlotIds.map((id) => ({ kind: 'damaged', target: { type: 'slot', id } }));
   if (rings.length === 0) return null;
   return { shakenNodeIds, bouncedSlotIds: [], shakenSlotIds, rings };
+}
+
+/**
+ * 表示中のステップで見せるしぐさ（偽のログイン画面への入力など：ADR-013）
+ *
+ * 設計意図:
+ * - どのステップで見せるかはシナリオの steps[].gesture だけで決め、コードに書き込まない（ADR-003）
+ * - 出発するノード（from）の横に出す。「入力した → だから盗まれた」の順に見せるため、アセットはしぐさの間だけ
+ *   出発点で待つ（stageGeometry.ts の getAssetMotion）
+ * - 再生前（最初の動きを見逃さないよう待っている間）と防御配置フェーズでは出さない。
+ *   着いた後も、そのステップの間は出したままにする（解説文を読む間も、何を入力したかが見えるように）
+ */
+export interface StepGestureView {
+  readonly type: GestureType;
+  /** 吹き出しを出すノード（そのステップの from） */
+  readonly nodeId: string;
+}
+
+export function getStepGesture(scenario: Scenario, state: PlayerState, progress: StepProgress): StepGestureView | null {
+  if (progress === 'idle' || state.phase === 'defend') return null;
+  const step = scenario.steps[state.stepIndex];
+  if (!step?.gesture) return null;
+  return { type: step.gesture, nodeId: step.from };
 }

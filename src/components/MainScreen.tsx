@@ -16,7 +16,7 @@ import { PhaseIndicator } from './layout/PhaseIndicator.tsx';
 import { LurePanel } from './lure/LurePanel.tsx';
 import { Stage, type PopupTarget, type StageStep } from './stage/Stage.tsx';
 import { computeStageLayout } from './stage/stageGeometry.ts';
-import { getStageStatuses, getStepImpact, type StepProgress } from './stage/stageStatus.ts';
+import { getStageStatuses, getStepGesture, getStepImpact, type StepProgress } from './stage/stageStatus.ts';
 
 /**
  * メイン学習画面（ヘッダー・ステージ・防御の選択・結果・コントロールバー）
@@ -78,6 +78,7 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
   else if (hasArrived) progress = 'arrived';
   const statuses = getStageStatuses(scenario, state, progress);
   const impact = getStepImpact(scenario, state, progress);
+  const gesture = getStepGesture(scenario, state, progress);
   // 着いた後の様子が落ち着いたか（演出のないステップは着いた時点で落ち着いたとみなす）
   const hasSettled = hasArrived && (impact === null || (isCurrentArrival && arrival.impactEnded));
 
@@ -176,6 +177,7 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
           onArrive={markArrived}
           impact={impact}
           onImpactEnd={markImpactEnded}
+          gesture={gesture}
           popup={popup}
           popupTrigger={popupTrigger}
           onTogglePopup={togglePopup}

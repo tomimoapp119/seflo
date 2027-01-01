@@ -36,11 +36,16 @@ describe('useScenarioPlayer：自動再生', () => {
     expect(result.current.state.stepIndex).toBe(1);
 
     act(() => vi.advanceTimersByTime(2400));
-    expect(result.current.state).toMatchObject({ stepIndex: 2, isPlaying: false });
+    expect(result.current.state).toMatchObject({ stepIndex: 2, isPlaying: true });
+    expect(result.current.derived.canGoToDefend).toBe(false);
+
+    // 最後のステップ（情報の持ち出し）で止まる
+    act(() => vi.advanceTimersByTime(2400));
+    expect(result.current.state).toMatchObject({ stepIndex: 3, isPlaying: false });
     expect(result.current.derived.canGoToDefend).toBe(true);
 
     act(() => vi.advanceTimersByTime(10000));
-    expect(result.current.state.stepIndex).toBe(2);
+    expect(result.current.state.stepIndex).toBe(3);
   });
 
   it('1.5x では1.6秒ごとに進む', () => {

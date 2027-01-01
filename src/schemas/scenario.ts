@@ -59,7 +59,12 @@ export const COUNT_LIMITS = {
  */
 export const NODE_TYPES = ['attacker', 'user_pc', 'vault_server'] as const;
 export const DEFENSE_ICONS = ['shield_phone', 'key_refresh'] as const;
-export const ASSET_TYPES = ['fake_mail', 'stolen_password'] as const;
+export const ASSET_TYPES = ['fake_mail', 'stolen_password', 'leaked_data'] as const;
+/**
+ * ステップの初めに、出発するノード（from）の横で見せるしぐさ（ADR-013）
+ * - enter_credentials：偽のログイン画面に ID・パスワードを入力する
+ */
+export const GESTURE_TYPES = ['enter_credentials'] as const;
 
 /** 手口の説明が指せる、偽メールの見本の場所（差出人・件名・本文・リンク先） */
 export const LURE_TARGETS = ['sender', 'subject', 'body', 'link'] as const;
@@ -153,6 +158,12 @@ const stepBaseShape = {
   from: idSchema,
   to: idSchema,
   asset: z.enum(ASSET_TYPES),
+  /**
+   * 出発の前に from のノードの横で見せるしぐさ（省略可）
+   * 設計意図: どのステップで見せるかをデータに書き、コードに書き込まない（ADR-003）。
+   * 時間はアセットの移動の時間の中から取り、着いた後の演出の時間は削らない（ADR-013）
+   */
+  gesture: z.enum(GESTURE_TYPES).optional(),
 };
 
 /** 通常のステップ：常に同じ解説を出す */
@@ -370,6 +381,7 @@ export type DefendableStep = Extract<ScenarioStep, { blockedBy: string }>;
 export type NodeType = (typeof NODE_TYPES)[number];
 export type DefenseIcon = (typeof DEFENSE_ICONS)[number];
 export type AssetType = (typeof ASSET_TYPES)[number];
+export type GestureType = (typeof GESTURE_TYPES)[number];
 export type DefenseExplainer = NonNullable<DefenseOption['explainer']>;
 export type ScenarioLure = NonNullable<Scenario['lure']>;
 export type LureMail = NonNullable<ScenarioLure['mail']>;

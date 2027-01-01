@@ -1,19 +1,21 @@
 import type { ComponentType } from 'react';
-import type { AssetType, DefenseIcon, NodeType } from '../../schemas/scenario.ts';
+import type { AssetType, DefenseIcon, GestureType, NodeType } from '../../schemas/scenario.ts';
 import { AttackerIcon } from './AttackerIcon.tsx';
 import { EmployeePcIcon } from './EmployeePcIcon.tsx';
+import { FakeLoginScreen } from './FakeLoginScreen.tsx';
 import { FakeMailAsset } from './FakeMailAsset.tsx';
+import { LeakedDataAsset } from './LeakedDataAsset.tsx';
 import { MfaShieldIcon } from './MfaShieldIcon.tsx';
 import { PasswordRefreshIcon } from './PasswordRefreshIcon.tsx';
 import { StolenPasswordAsset } from './StolenPasswordAsset.tsx';
 import { VaultServerIcon } from './VaultServerIcon.tsx';
-import type { StatusIconProps } from './types.ts';
+import type { GestureVisualProps, StatusIconProps } from './types.ts';
 
 /**
  * シナリオ JSON の名前 → SVG コンポーネントの対応表
  *
  * 設計意図:
- * - スキーマ（src/schemas/scenario.ts）の NODE_TYPES・DEFENSE_ICONS・ASSET_TYPES と1対1で対応させる。
+ * - スキーマ（src/schemas/scenario.ts）の NODE_TYPES・DEFENSE_ICONS・ASSET_TYPES・GESTURE_TYPES と1対1で対応させる。
  *   `satisfies Record<...>` により、スキーマに値を足して対応表を書き忘れると型エラーになる
  * - 描画側はこの表だけを引き、種類ごとの分岐（switch 等）を書かない
  */
@@ -33,4 +35,10 @@ export const DEFENSE_ICON_COMPONENTS = {
 export const ASSET_ICONS = {
   fake_mail: FakeMailAsset,
   stolen_password: StolenPasswordAsset,
+  leaked_data: LeakedDataAsset,
 } satisfies Record<AssetType, IconComponent>;
+
+/** steps[].gesture → しぐさの吹き出し（状態を持たないため、ほかの対応表と型を分ける） */
+export const GESTURE_VISUALS = {
+  enter_credentials: FakeLoginScreen,
+} satisfies Record<GestureType, ComponentType<GestureVisualProps>>;

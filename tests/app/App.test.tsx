@@ -12,6 +12,7 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  *
  * 観点: ヘッダーとフェーズ表示 / 3フェーズの通し操作（正解でブロック・誤答ですり抜けと再挑戦）/ 未配置ガード /
  *       イラストの状態がアセットの到着で切り替わること / 着いた瞬間の演出（衝撃波・揺れ）/
+ *       入り込まれた後の持ち出し（4つ目。防げたときは再生しない）/ しぐさの吹き出し（ADR-013）/
  *       手口のふりかえり（出すタイミング・防御配置では隠す・画面へ入れるのは初回だけ）/
  *       防げた理由の説明（成功したときだけ・誤答では出さない）/
  *       用語ポップアップ（Esc・フォーカスの戻り・プレーンテキスト）/ キー操作（Space・左右・ボタン上では無視）/
@@ -34,20 +35,42 @@ function renderWith(mutate: (draft: ScenarioDraft) => void) {
   return render(<App loadResult={loadResult} />);
 }
 
+/** 攻撃の流れのステップ数（偽メールが届く → 入力して盗まれる → 入り込まれる → 持ち出される） */
+const ATTACK_STEPS = 4;
+/** 防御の成否が決まるステップ（3つ目：入り込む）。防げたときは、ここで再生が止まる */
+const DECISIVE_STEP = 3;
+
+/** 「進む」を指定の回数だけ押す */
+function clickNext(times: number) {
+  for (let count = 0; count < times; count += 1) click('進む');
+}
+
 /** 攻撃フェーズを最後まで見て、防御配置フェーズへ進む */
 function watchAttackAndGoToDefend() {
-  click('進む');
-  click('進む');
+  clickNext(ATTACK_STEPS - 1);
   click('防御を配置へ');
 }
 
-/** 指定の防御パーツを装着して検証し、最後のステップまで進める */
-function verifyWith(defense: RegExp) {
+/** 指定の防御パーツを装着して検証を始め、stepNumber 番目（1 始まり）のステップまで進める */
+function verifyUntil(defense: RegExp, stepNumber: number) {
   watchAttackAndGoToDefend();
   fireEvent.click(screen.getByRole('radio', { name: defense }));
   click('防御を検証');
-  click('進む');
-  click('進む');
+  clickNext(stepNumber - 1);
+}
+
+/**
+ * 指定の防御パーツを装着して検証し、再生できる最後のステップまで進める
+ * （防げたときは防いだステップで止まり、すり抜けたときは持ち出しまで進む。どちらで止まるかは別のテストで確かめる）
+ */
+function verifyWith(defense: RegExp) {
+  verifyUntil(defense, 1);
+  for (let count = 0; count < ATTACK_STEPS; count += 1) {
+    const next = screen.getByRole('button', { name: '進む' });
+    if ((next as HTMLButtonElement).disabled) return;
+    fireEvent.click(next);
+  }
+  throw new Error('「進む」が押せなくならないまま、ステップの数を超えました');
 }
 
 afterEach(() => {
@@ -70,10 +93,11 @@ describe('ヘッダーとフェーズ表示', () => {
     expect(within(nav).getByRole('button', { name: '3. 防御を検証' })).toBeDisabled();
   });
 
-  it('攻撃を最後まで見ると「2. 防御を配置」から防御配置へ進める', () => {
+  it('攻撃を最後まで見ると「2. 防御を配置」から防御配置へ進める（入り込まれた場面ではまだ移れない）', () => {
     render(<App />);
-    click('進む');
-    click('進む');
+    clickNext(DECISIVE_STEP - 1);
+    expect(screen.getByRole('button', { name: '2. 防御を配置' })).toBeDisabled();
+    clickNext(ATTACK_STEPS - DECISIVE_STEP);
     click('2. 防御を配置');
     expect(screen.getByRole('button', { name: '2. 防御を配置' })).toHaveAttribute('aria-current', 'step');
     expect(screen.getByRole('heading', { name: '防御パーツを選んで、スロットに装着しましょう' })).toBeInTheDocument();
@@ -101,21 +125,32 @@ describe('攻撃フェーズ', () => {
   it('先頭では「戻る」が押せず、最終ステップでは「進む」が押せない', () => {
     render(<App />);
     expect(screen.getByRole('button', { name: '戻る' })).toBeDisabled();
-    click('進む');
-    click('進む');
+    clickNext(ATTACK_STEPS - 1);
     expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '戻る' })).toBeEnabled();
   });
 
-  it('攻撃を最後まで見ると、サーバーが被害を受け「防御を配置へ」が出る', async () => {
+  it('3つ目で社内サーバーに入り込まれるが、まだ「防御を配置へ」は出さない', async () => {
     render(<App />);
     expect(screen.queryByRole('button', { name: '防御を配置へ' })).not.toBeInTheDocument();
-    click('進む');
-    click('進む');
-    expect(caption()).toHaveTextContent('盗んだパスワードだけで社内サーバーに侵入成功！情報が流出します。');
-    expect(screen.getByText('ステップ 3 / 3')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '防御を配置へ' })).toBeInTheDocument();
+    clickNext(DECISIVE_STEP - 1);
+    expect(caption()).toHaveTextContent('盗んだパスワードだけで、社内サーバーに入り込まれてしまいます！');
+    expect(screen.getByText('ステップ 3 / 4')).toBeInTheDocument();
     await waitFor(() => expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger'));
+    expect(screen.queryByRole('button', { name: '防御を配置へ' })).not.toBeInTheDocument();
+  });
+
+  it('最後（4つ目）に情報が攻撃者へ持ち出され、「防御を配置へ」が出る', async () => {
+    render(<App />);
+    clickNext(ATTACK_STEPS - 1);
+    expect(caption()).toHaveTextContent('入り込んだ攻撃者が、サーバーの顧客情報を外へ持ち出します。');
+    expect(screen.getByText('ステップ 4 / 4')).toBeInTheDocument();
+    expect(stage().querySelector('[data-asset="leaked_data"]')).toHaveAttribute('data-motion', 'move');
+    expect(screen.getByRole('button', { name: '防御を配置へ' })).toBeInTheDocument();
+    await waitFor(() => expect(stage().querySelector('[data-progress]')).toHaveAttribute('data-progress', 'arrived'));
+    // 入り込まれたサーバーは被害の状態のまま。盗んだ情報が攻撃者へ届くだけのため、揺れ・警告の輪は出さない
+    expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger');
+    expect(stage().querySelector('[data-impact]')).toBeNull();
   });
 
   it('攻撃フェーズでは防御スロットを出さない', () => {
@@ -148,17 +183,19 @@ describe('手口のふりかえり（なぜ引っかかってしまうのか）'
     else delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
-  it('攻撃を最後まで見ていないうちは出さない', () => {
+  it('攻撃を最後まで見ていないうちは出さない（入り込まれた場面が終わっても、持ち出しを見るまでは出さない）', async () => {
     render(<App />);
     expect(lurePanel()).toBeNull();
     click('進む');
+    expect(lurePanel()).toBeNull();
+    click('進む');
+    await waitFor(() => expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger'));
     expect(lurePanel()).toBeNull();
   });
 
   it('攻撃を最後まで見て演出が終わると、偽メールの見本と理由を出し、画面に入れる', async () => {
     render(<App />);
-    click('進む');
-    click('進む');
+    clickNext(ATTACK_STEPS - 1);
     const panel = await findLurePanel();
     expect(within(panel).getByText('情報システム部')).toBeInTheDocument();
     expect(within(panel).getByText('https://example.com.account-check.example/reset')).toBeInTheDocument();
@@ -171,8 +208,7 @@ describe('手口のふりかえり（なぜ引っかかってしまうのか）'
 
   it('防御配置では隠し、攻撃フェーズへ戻ると最初から出す（画面は再び動かさない）', async () => {
     render(<App />);
-    click('進む');
-    click('進む');
+    clickNext(ATTACK_STEPS - 1);
     await findLurePanel();
     click('防御を配置へ');
     expect(lurePanel()).toBeNull();
@@ -184,8 +220,7 @@ describe('手口のふりかえり（なぜ引っかかってしまうのか）'
   it('動きを減らす設定では、なめらかなスクロールをせずに画面へ入れる', async () => {
     mockMediaQueries({ [REDUCED_MOTION_QUERY]: true });
     render(<App />);
-    click('進む');
-    click('進む');
+    clickNext(ATTACK_STEPS - 1);
     await findLurePanel();
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'nearest' }));
   });
@@ -201,13 +236,67 @@ describe('手口のふりかえり（なぜ引っかかってしまうのか）'
     renderWith((draft) => {
       delete draft.lure;
     });
-    click('進む');
-    click('進む');
-    await waitFor(() => expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger'));
+    clickNext(ATTACK_STEPS - 1);
+    await waitFor(() => expect(stage().querySelector('[data-progress]')).toHaveAttribute('data-progress', 'arrived'));
     expect(lurePanel()).toBeNull();
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
+
+describe('しぐさの吹き出し（偽のログイン画面に入力する：ADR-013）', () => {
+  const bubble = () => stage().querySelector('[data-step-gesture]');
+
+  it('2つ目（パスワードが盗まれる）でだけ、社員のPCの横に入力画面を出し、入力を見せてから鍵を動かす', () => {
+    render(<App />);
+    expect(bubble()).toBeNull();
+    click('進む');
+    expect(bubble()).toHaveAttribute('data-step-gesture', 'enter_credentials');
+    expect(bubble()).toHaveAttribute('data-gesture-node', 'employee');
+    expect(bubble()?.querySelector('[data-typing="animate"]')).not.toBeNull();
+    expect(stage().querySelector('[data-asset="stolen_password"]')).toHaveAttribute('data-motion', 'move');
+    click('進む');
+    expect(bubble()).toBeNull();
+    // 吹き出しとアセットを取り違えて、前のステップのアセットが残らない（key の重なりで起きたことがある）
+    expect(stage().querySelectorAll('[data-asset]')).toHaveLength(1);
+    watchRestAndGoToDefend();
+    expect(stage().querySelector('[data-asset]')).toBeNull();
+  });
+
+  it('着いた後も、そのステップの間は出したままにする（解説文を読む間も、何を入力したかが見えるように）', async () => {
+    render(<App />);
+    click('進む');
+    await waitFor(() => expect(stage().querySelector('[data-progress]')).toHaveAttribute('data-progress', 'arrived'));
+    expect(bubble()).not.toBeNull();
+  });
+
+  it('吹き出しは装飾扱いにし、読み上げには解説文を使う', () => {
+    render(<App />);
+    click('進む');
+    expect(bubble()?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(caption()).toHaveTextContent('いつも通り入力したパスワードが盗まれます。');
+  });
+
+  it('防御配置では出さず、検証でも2つ目で出す（盗まれるところから防御の成否までを通して見るため）', () => {
+    render(<App />);
+    watchAttackAndGoToDefend();
+    expect(bubble()).toBeNull();
+    verifyUntilFromDefend(/多要素認証（MFA）/, 2);
+    expect(bubble()).toHaveAttribute('data-step-gesture', 'enter_credentials');
+  });
+});
+
+/** 3つ目のステップから、攻撃を最後まで見て防御配置フェーズへ進む */
+function watchRestAndGoToDefend() {
+  clickNext(ATTACK_STEPS - DECISIVE_STEP);
+  click('防御を配置へ');
+}
+
+/** 防御配置フェーズにいる状態から、パーツを装着して検証を始め、stepNumber 番目のステップまで進める */
+function verifyUntilFromDefend(defense: RegExp, stepNumber: number) {
+  fireEvent.click(screen.getByRole('radio', { name: defense }));
+  click('防御を検証');
+  clickNext(stepNumber - 1);
+}
 
 describe('防御配置フェーズ', () => {
   it('光る防御スロットが未装着で出て、通信の目安の線を描く', () => {
@@ -248,8 +337,7 @@ describe('防御配置フェーズ', () => {
 
   it('防御配置へ移ると、見出しへフォーカスが移る（押したボタンが消えるため）', () => {
     render(<App />);
-    click('進む');
-    click('進む');
+    clickNext(ATTACK_STEPS - 1);
     const goToDefend = screen.getByRole('button', { name: '防御を配置へ' });
     goToDefend.focus();
     fireEvent.click(goToDefend);
@@ -275,6 +363,15 @@ describe('検証：正解（MFA）', () => {
     expect(nodeButton('社員のPC')).toHaveAttribute('data-status', 'danger');
   });
 
+  it('防いだステップ（3つ目）で止まり、その後の持ち出しは再生しない', async () => {
+    render(<App />);
+    verifyWith(/多要素認証（MFA）/);
+    expect(screen.getByText('ステップ 3 / 4')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
+    await screen.findByRole('status');
+    expect(stage().querySelector('[data-asset="leaked_data"]')).toBeNull();
+  });
+
   it('鍵が当たると、スロットから緑の衝撃波（実線の輪）が出て、スロットが弾む', async () => {
     render(<App />);
     verifyWith(/多要素認証（MFA）/);
@@ -290,7 +387,7 @@ describe('検証：正解（MFA）', () => {
     verifyWith(/多要素認証（MFA）/);
     fireEvent.click(await screen.findByRole('button', { name: '攻撃からもう一度見る' }));
     expect(screen.getByRole('button', { name: '1. 攻撃を見る' })).toHaveAttribute('aria-current', 'step');
-    expect(screen.getByText('ステップ 1 / 3')).toBeInTheDocument();
+    expect(screen.getByText('ステップ 1 / 4')).toBeInTheDocument();
   });
 });
 
@@ -328,8 +425,7 @@ describe('結果パネルを画面に入れる', () => {
     click('再挑戦');
     fireEvent.click(screen.getByRole('radio', { name: /多要素認証（MFA）/ }));
     click('防御を検証');
-    click('進む');
-    click('進む');
+    clickNext(DECISIVE_STEP - 1);
     const second = await screen.findByRole('status');
     expect(second).toHaveTextContent('防御成功');
     await waitFor(() => expect(resultScrollCalls(second)).toHaveLength(1));
@@ -382,24 +478,36 @@ describe('防げた理由の説明（なぜ MFA で防げたのか）', () => {
 });
 
 describe('検証：誤答（定期的なパスワード変更）', () => {
-  it('防御をすり抜けて侵入され、失敗の結果と「なぜ防げなかったか」を出す', async () => {
+  it('防御をすり抜けて入り込まれても、持ち出しを見るまでは結果を出さない', async () => {
+    render(<App />);
+    verifyUntil(/定期的なパスワード変更/, DECISIVE_STEP);
+    expect(caption()).toHaveTextContent('定期変更していても、今盗まれたパスワードはそのまま使われてしまいます！');
+    await waitFor(() => expect(slotButton()).toHaveAttribute('data-status', 'danger'));
+    expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger');
+    expect(screen.getByRole('button', { name: '進む' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('最後に情報が持ち出され、失敗の結果と「なぜ防げなかったか」を出す', async () => {
     render(<App />);
     verifyWith(/定期的なパスワード変更/);
-    expect(caption()).toHaveTextContent('定期変更していても、今盗まれたパスワードはそのまま使われてしまいます！');
+    expect(screen.getByText('ステップ 4 / 4')).toBeInTheDocument();
+    expect(caption()).toHaveTextContent('入り込んだ攻撃者が、サーバーの顧客情報を外へ持ち出します。');
+    expect(stage().querySelector('[data-asset="leaked_data"]')).not.toBeNull();
 
     const result = await screen.findByRole('status');
     expect(result).toHaveTextContent('防御失敗…侵入されました');
     expect(result).toHaveTextContent('なぜ防げなかったのか');
     expect(result).toHaveTextContent('定期変更だけでは防げません');
     expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger');
+    // 突破された事実は、持ち出しの場面でも残す
     expect(slotButton()).toHaveAttribute('data-status', 'danger');
   });
 
   it('すり抜けると、スロットとサーバーが揺れ、サーバーに赤い警告の輪（破線）が出る', async () => {
     render(<App />);
-    verifyWith(/定期的なパスワード変更/);
-    await screen.findByRole('status');
-    expect(slotButton().querySelector('[data-impact="shake"]')).not.toBeNull();
+    verifyUntil(/定期的なパスワード変更/, DECISIVE_STEP);
+    await waitFor(() => expect(slotButton().querySelector('[data-impact="shake"]')).not.toBeNull());
     expect(nodeButton('社内サーバー').querySelector('[data-shake="true"]')).not.toBeNull();
     expect(stage().querySelectorAll('[data-impact="damaged"]')).toHaveLength(1);
     expect(stage().querySelector('[data-impact="blocked"]')).toBeNull();
@@ -494,9 +602,9 @@ describe('キー操作', () => {
   it('左右の矢印キーで1ステップずつ移動する', () => {
     render(<App />);
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-    expect(screen.getByText('ステップ 2 / 3')).toBeInTheDocument();
+    expect(screen.getByText('ステップ 2 / 4')).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
-    expect(screen.getByText('ステップ 1 / 3')).toBeInTheDocument();
+    expect(screen.getByText('ステップ 1 / 4')).toBeInTheDocument();
   });
 
   it('ボタンにフォーカスがあるときは画面全体のキー操作を無視する（二重動作の防止）', () => {
@@ -505,7 +613,7 @@ describe('キー操作', () => {
     resetButton.focus();
     fireEvent.keyDown(resetButton, { key: 'ArrowRight' });
     fireEvent.keyDown(resetButton, { key: ' ' });
-    expect(screen.getByText('ステップ 1 / 3')).toBeInTheDocument();
+    expect(screen.getByText('ステップ 1 / 4')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '再生' })).toBeInTheDocument();
   });
 
@@ -562,11 +670,21 @@ describe('動きを減らす設定', () => {
   it('揺れ・弾みは出さず、輪のフェードと結果パネルは出す', async () => {
     mockMediaQueries({ [REDUCED_MOTION_QUERY]: true });
     render(<App />);
-    verifyWith(/定期的なパスワード変更/);
-    expect(await screen.findByRole('status')).toHaveTextContent('防御失敗');
+    verifyUntil(/定期的なパスワード変更/, DECISIVE_STEP);
+    await waitFor(() => expect(stage().querySelector('[data-impact="damaged"]')).not.toBeNull());
     expect(stage().querySelector('[data-shake]')).toBeNull();
     expect(slotButton().querySelector('[data-impact]')).toBeNull();
-    expect(stage().querySelector('[data-impact="damaged"]')).not.toBeNull();
+    click('進む');
+    expect(await screen.findByRole('status')).toHaveTextContent('防御失敗');
+  });
+
+  it('しぐさの吹き出しは、入力し終えた姿を動かさずに出す', () => {
+    mockMediaQueries({ [REDUCED_MOTION_QUERY]: true });
+    render(<App />);
+    click('進む');
+    const bubble = stage().querySelector('[data-step-gesture]');
+    expect(bubble?.querySelector('[data-typing="static"]')).not.toBeNull();
+    expect(bubble?.querySelectorAll('[data-password-dot]')).toHaveLength(3);
   });
 });
 

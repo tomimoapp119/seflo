@@ -6,9 +6,17 @@ import { DefenseSlot } from './DefenseSlot.tsx';
 import { ImpactRing } from './ImpactRing.tsx';
 import { MovingAsset } from './MovingAsset.tsx';
 import { StageNode } from './StageNode.tsx';
+import { StepGesture } from './StepGesture.tsx';
 import { TermPopup } from './TermPopup.tsx';
-import { getAssetMotion, getPopupPlacement, toSvgPathData, type StageLayout } from './stageGeometry.ts';
-import type { StageStatuses, StepImpact, StepProgress } from './stageStatus.ts';
+import {
+  GESTURE_PRELUDE_SHARE,
+  getAssetMotion,
+  getGesturePlacement,
+  getPopupPlacement,
+  toSvgPathData,
+  type StageLayout,
+} from './stageGeometry.ts';
+import type { StageStatuses, StepGestureView, StepImpact, StepProgress } from './stageStatus.ts';
 
 /**
  * メインステージ（イラストとアニメーションの領域）
@@ -23,6 +31,8 @@ import type { StageStatuses, StepImpact, StepProgress } from './stageStatus.ts';
  * - 攻撃の通信は赤い破線（流れる向きに動く）、防御は実線の枠と緑の目印で描き、色だけに頼らない（要件定義書 4.3）
  * - アセットが着いた瞬間の演出（衝撃波・揺れ・弾み）は、どこに出すかを stageStatus.ts の getStepImpact が決め、
  *   ここは輪を描いて、ノード・スロットへ動きを渡すだけにする（ADR-010）
+ * - ステップの初めのしぐさ（偽のログイン画面への入力など）は、いつ出すかを getStepGesture、どこに出すかを
+ *   getGesturePlacement が決める。入力の時間は、アセットが出発点で待つ時間（GESTURE_PRELUDE_SHARE）と同じにする（ADR-013）
  */
 
 /** 用語ポップアップを開いている対象 */
@@ -52,6 +62,8 @@ interface StageProps {
   impact: StepImpact | null;
   /** 演出の輪が消えた（結果パネルを出してよい）ことを知らせる */
   onImpactEnd: (stepKey: string) => void;
+  /** ステップの初めに見せるしぐさ（しぐさの無いステップ・再生前・防御配置フェーズでは null） */
+  gesture: StepGestureView | null;
   popup: PopupTarget | null;
   popupTrigger: HTMLElement | null;
   onTogglePopup: (target: PopupTarget, trigger: HTMLElement) => void;
@@ -74,6 +86,7 @@ export function Stage({
   onArrive,
   impact,
   onImpactEnd,
+  gesture,
   popup,
   popupTrigger,
   onTogglePopup,
@@ -91,6 +104,8 @@ export function Stage({
   const activeImpact = step ? impact : null;
   const impactKey = step?.key ?? '';
   const endImpact = () => onImpactEnd(impactKey);
+  // しぐさも表示中のステップに対してだけ出す
+  const gesturePlacement = step && gesture ? getGesturePlacement(layout, step.index) : null;
 
   const popupContent = (() => {
     if (!popup) return null;
@@ -115,6 +130,9 @@ export function Stage({
         className={`relative mx-auto w-full ${layout.orientation === 'vertical' ? 'max-w-sm' : ''}`}
         style={{ aspectRatio: `${metrics.aspect.width} / ${metrics.aspect.height}` }}
         data-orientation={layout.orientation}
+        // 表示中のステップの進み具合（再生前・移動中・着いた）。着いても見た目の変わらないステップ（持ち出しなど）の
+        // 到着を、テストとブラウザでの確認から読み取れるようにする
+        data-progress={progress}
       >
         <svg
           className="pointer-events-none absolute inset-0 size-full overflow-visible"
@@ -214,6 +232,19 @@ export function Stage({
             mode={progress === 'idle' ? 'idle' : reducedMotion ? 'fade' : 'move'}
             durationMs={travelMs}
             onArrive={() => onArrive(step.key)}
+          />
+        )}
+
+        {step && gesture && gesturePlacement && (
+          <StepGesture
+            // 同じ親の下のアセット（key={step.key}）と key が重なると、React が前のステップの要素を消し損ねるため、頭に目印を付ける
+            key={`gesture:${step.key}`}
+            type={gesture.type}
+            nodeId={gesture.nodeId}
+            placement={gesturePlacement}
+            size={metrics.gestureSize}
+            typingDurationMs={travelMs * GESTURE_PRELUDE_SHARE}
+            reducedMotion={reducedMotion}
           />
         )}
 

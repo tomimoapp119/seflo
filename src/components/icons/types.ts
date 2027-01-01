@@ -20,3 +20,20 @@ export interface StatusIconProps {
    */
   title?: string;
 }
+
+/** しぐさの吹き出しの「しっぽ」の向き（しぐさをしているノードのある側） */
+export type GestureTail = 'top' | 'bottom' | 'left' | 'right';
+
+/**
+ * しぐさの吹き出し（偽のログイン画面など）の共通の型
+ * 設計意図: しぐさは「何をしているか」を見せる絵で、状態（status）を持たない。
+ * 代わりに、しぐさを動かす時間を受け取る（ADR-013）
+ */
+export interface GestureVisualProps {
+  className?: string;
+  /** 読み上げ用の名前（既定は装飾扱い。何が起きたかは解説文で伝える） */
+  title?: string;
+  tail?: GestureTail;
+  /** しぐさを動かす時間（秒）。null なら、しぐさを終えた姿を動かさずに出す（動きを減らす設定） */
+  playDurationS?: number | null;
+}

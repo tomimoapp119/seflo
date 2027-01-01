@@ -45,6 +45,14 @@ const NEXT: PlayerAction = { type: 'next' };
 const TICK: PlayerAction = { type: 'tick' };
 const select = (slotId: string, defenseId: string): PlayerAction => ({ type: 'selectDefense', slotId, defenseId });
 
+/** 同梱シナリオの最後のステップ（情報の持ち出し。防げなかったときは、ここまで攻撃が進む） */
+const LAST_INDEX = scenario.steps.length - 1;
+/** 勝敗を決めるステップ（盗んだパスワードでのログイン。MFA で止まりうる） */
+const DECISIVE_INDEX = 2;
+/** 先頭から最後のステップまで「進む」を押す／自動再生で進める操作 */
+const NEXT_TO_END: PlayerAction[] = Array.from({ length: LAST_INDEX }, () => NEXT);
+const TICKS_TO_END: PlayerAction[] = Array.from({ length: LAST_INDEX }, () => TICK);
+
 /** 攻撃フェーズを最後まで見て、防御配置フェーズへ進んだ状態 */
 function atDefend(target: Scenario = scenario): PlayerState {
   const watchAll = Array.from({ length: target.steps.length - 1 }, () => NEXT);
@@ -97,12 +105,14 @@ describe('再生・一時停止', () => {
   it('tick で1ステップずつ進み、最終ステップで自動的に止まる', () => {
     const first = run(scenario, [{ type: 'play' }, TICK]);
     expect(first).toMatchObject({ stepIndex: 1, isPlaying: true });
-    const last = run(scenario, [TICK], first);
-    expect(last).toMatchObject({ stepIndex: 2, isPlaying: false });
+    const beforeLast = run(scenario, TICKS_TO_END.slice(2), first);
+    expect(beforeLast).toMatchObject({ stepIndex: LAST_INDEX - 1, isPlaying: true });
+    const last = run(scenario, [TICK], beforeLast);
+    expect(last).toMatchObject({ stepIndex: LAST_INDEX, isPlaying: false });
   });
 
   it('最終ステップで play を押すと先頭から再生し直し、runId が増える', () => {
-    const atEnd = run(scenario, [NEXT, NEXT]);
+    const atEnd = run(scenario, NEXT_TO_END);
     const replay = run(scenario, [{ type: 'play' }], atEnd);
     expect(replay).toMatchObject({ stepIndex: 0, isPlaying: true, runId: atEnd.runId + 1 });
   });
@@ -121,8 +131,8 @@ describe('ステップ移動の境界値と割り込み', () => {
   });
 
   it('最終ステップで next を押しても最終ステップのまま（「進む」は非活性）', () => {
-    const atEnd = run(scenario, [NEXT, NEXT]);
-    expect(atEnd.stepIndex).toBe(2);
+    const atEnd = run(scenario, NEXT_TO_END);
+    expect(atEnd.stepIndex).toBe(LAST_INDEX);
     expect(canGoNext(scenario, atEnd)).toBe(false);
     expect(canGoPrev(atEnd)).toBe(true);
     expect(run(scenario, [NEXT], atEnd)).toBe(atEnd);
@@ -183,21 +193,23 @@ describe('フェーズ移動', () => {
   });
 
   it('手動で最終ステップに着くと「攻撃を見た」になる', () => {
-    expect(run(scenario, [NEXT, NEXT]).hasWatchedAttack).toBe(true);
+    // 勝敗を決めるステップで止めても、持ち出しのステップを見るまでは「見た」にしない
+    expect(run(scenario, NEXT_TO_END.slice(1)).hasWatchedAttack).toBe(false);
+    expect(run(scenario, NEXT_TO_END).hasWatchedAttack).toBe(true);
   });
 
   it('自動再生で最終ステップに着いても「攻撃を見た」になる', () => {
-    expect(run(scenario, [{ type: 'play' }, TICK, TICK]).hasWatchedAttack).toBe(true);
+    expect(run(scenario, [{ type: 'play' }, ...TICKS_TO_END]).hasWatchedAttack).toBe(true);
   });
 
   it('防御配置へ移ると再生が止まる', () => {
-    const watched = run(scenario, [NEXT, NEXT, { type: 'play' }]);
+    const watched = run(scenario, [...NEXT_TO_END, { type: 'play' }]);
     expect(watched.isPlaying).toBe(true);
     expect(run(scenario, [{ type: 'goToDefend' }], watched)).toMatchObject({ phase: 'defend', isPlaying: false });
   });
 
   it('攻撃フェーズから直接検証へは進めない', () => {
-    const watched = run(scenario, [NEXT, NEXT]);
+    const watched = run(scenario, NEXT_TO_END);
     expect(run(scenario, [{ type: 'startVerify' }], watched)).toBe(watched);
   });
 
@@ -276,9 +288,11 @@ describe('検証：正解（MFA）', () => {
     expect(isSelectionCorrect(scenario, verifying)).toBe(true);
   });
 
-  it('防御で止まるステップで自動再生が終わり、結果は「防いだ」', () => {
+  it('防御で止まるステップで自動再生が終わり、結果は「防いだ」（持ち出しのステップは再生しない）', () => {
     const end = run(scenario, [TICK, TICK], verifying);
-    expect(end).toMatchObject({ stepIndex: 2, isPlaying: false });
+    expect(end).toMatchObject({ stepIndex: DECISIVE_INDEX, isPlaying: false });
+    expect(getLastPlayableIndex(scenario, end)).toBe(DECISIVE_INDEX);
+    expect(canGoNext(scenario, end)).toBe(false);
     expect(getStepOutcome(scenario, end)).toBe('blocked');
     expect(getCaption(scenario, end)).toBe('パスワードは合致しても、手元のスマホ承認（MFA）がなくブロック！');
     const result = getVerifyResult(scenario, end);
@@ -298,10 +312,18 @@ describe('検証：誤答（定期的なパスワード変更）', () => {
     expect(isSelectionCorrect(scenario, verifying)).toBe(false);
   });
 
-  it('防御をすり抜け、結果は「侵入された」。解説は選んだパーツの feedback', () => {
-    const end = run(scenario, [TICK, TICK], verifying);
-    expect(getStepOutcome(scenario, end)).toBe('bypassed');
-    expect(getCaption(scenario, end)).toBe('定期変更していても、今盗まれたパスワードはそのまま使われてしまいます！');
+  it('防御をすり抜け、情報の持ち出しまで進んでから、結果は「侵入された」。解説は選んだパーツの feedback', () => {
+    const decisive = run(scenario, [TICK, TICK], verifying);
+    expect(decisive).toMatchObject({ stepIndex: DECISIVE_INDEX, isPlaying: true });
+    expect(getStepOutcome(scenario, decisive)).toBe('bypassed');
+    expect(getCaption(scenario, decisive)).toBe('定期変更していても、今盗まれたパスワードはそのまま使われてしまいます！');
+    // すり抜けた後にも被害のステップ（持ち出し）があるため、結果はまだ出さない（ADR-007）
+    expect(getVerifyResult(scenario, decisive)).toBeNull();
+
+    const end = run(scenario, [TICK], decisive);
+    expect(end).toMatchObject({ stepIndex: LAST_INDEX, isPlaying: false });
+    expect(getStepOutcome(scenario, end)).toBe('normal');
+    expect(getCaption(scenario, end)).toBe('入り込んだ攻撃者が、サーバーの顧客情報を外へ持ち出します。');
     const result = getVerifyResult(scenario, end);
     expect(result?.outcome).toBe('breached');
     expect(result?.selectedOptions[0]?.feedback).toContain('定期変更だけでは防げません');
@@ -326,9 +348,16 @@ describe('解説文の切り替え', () => {
   });
 
   it('攻撃フェーズの防御で止まりうるステップは captionVulnerable を出す', () => {
-    const atEnd = run(scenario, [NEXT, NEXT]);
-    expect(getStepOutcome(scenario, atEnd)).toBe('vulnerable');
-    expect(getCaption(scenario, atEnd)).toBe('盗んだパスワードだけで社内サーバーに侵入成功！情報が流出します。');
+    const decisive = run(scenario, [NEXT, NEXT]);
+    expect(decisive.stepIndex).toBe(DECISIVE_INDEX);
+    expect(getStepOutcome(scenario, decisive)).toBe('vulnerable');
+    expect(getCaption(scenario, decisive)).toBe('盗んだパスワードだけで、社内サーバーに入り込まれてしまいます！');
+  });
+
+  it('攻撃フェーズの最後（持ち出し）は通常ステップの caption を出す', () => {
+    const atEnd = run(scenario, NEXT_TO_END);
+    expect(getStepOutcome(scenario, atEnd)).toBe('normal');
+    expect(getCaption(scenario, atEnd)).toBe('入り込んだ攻撃者が、サーバーの顧客情報を外へ持ち出します。');
   });
 
   it('防御配置フェーズでは解説文を出さない', () => {
@@ -383,7 +412,7 @@ describe('防げた理由の説明（getDefenseExplanations）', () => {
   it('攻撃フェーズ・検証の途中・誤答では返さない（答えが分かってしまうため）', () => {
     expect(getDefenseExplanations(scenario, createInitialPlayerState())).toEqual([]);
     expect(getDefenseExplanations(scenario, run(scenario, [TICK], atVerify({ auth_gate: 'mfa' })))).toEqual([]);
-    const breached = run(scenario, [TICK, TICK], atVerify({ auth_gate: 'password_change' }));
+    const breached = run(scenario, TICKS_TO_END, atVerify({ auth_gate: 'password_change' }));
     expect(getVerifyResult(scenario, breached)?.outcome).toBe('breached');
     expect(getDefenseExplanations(scenario, breached)).toEqual([]);
   });
@@ -425,7 +454,7 @@ describe('フェーズの表示から移れるか（canEnterPhase）', () => {
   });
 
   it('攻撃を最後まで見ると「2. 防御を配置」が押せる', () => {
-    const state = run(scenario, [NEXT, NEXT]);
+    const state = run(scenario, NEXT_TO_END);
     expect(canEnterPhase(state, 'defend')).toBe(true);
     expect(canEnterPhase(state, 'verify')).toBe(false);
   });
@@ -446,7 +475,7 @@ describe('フェーズの表示から移れるか（canEnterPhase）', () => {
 
   it('押せると判定したフェーズは、実際に reducer で移れる', () => {
     const cases: [PlayerState, PlayerAction][] = [
-      [run(scenario, [NEXT, NEXT]), { type: 'goToDefend' }],
+      [run(scenario, NEXT_TO_END), { type: 'goToDefend' }],
       [run(scenario, [select('auth_gate', 'mfa')], atDefend()), { type: 'startVerify' }],
       [atVerify({ auth_gate: 'mfa' }), { type: 'goToAttack' }],
     ];
@@ -460,17 +489,17 @@ describe('任意のステップの見え方（getStepOutcomeAt）', () => {
   it('攻撃フェーズでは、防御で止まりうるステップは「防御なしで通る」', () => {
     const state = createInitialPlayerState();
     expect(getStepOutcomeAt(scenario, state, 0)).toBe('normal');
-    expect(getStepOutcomeAt(scenario, state, 2)).toBe('vulnerable');
+    expect(getStepOutcomeAt(scenario, state, DECISIVE_INDEX)).toBe('vulnerable');
   });
 
   it('検証フェーズでは、表示中より先のステップの結果も同じ規則で求める', () => {
-    expect(getStepOutcomeAt(scenario, atVerify({ auth_gate: 'mfa' }), 2)).toBe('blocked');
-    expect(getStepOutcomeAt(scenario, atVerify({ auth_gate: 'password_change' }), 2)).toBe('bypassed');
+    expect(getStepOutcomeAt(scenario, atVerify({ auth_gate: 'mfa' }), DECISIVE_INDEX)).toBe('blocked');
+    expect(getStepOutcomeAt(scenario, atVerify({ auth_gate: 'password_change' }), DECISIVE_INDEX)).toBe('bypassed');
   });
 
   it('防御配置フェーズと範囲外は null', () => {
     expect(getStepOutcomeAt(scenario, atDefend(), 0)).toBeNull();
-    expect(getStepOutcomeAt(scenario, createInitialPlayerState(), 3)).toBeNull();
+    expect(getStepOutcomeAt(scenario, createInitialPlayerState(), scenario.steps.length)).toBeNull();
     expect(getStepOutcomeAt(scenario, createInitialPlayerState(), -1)).toBeNull();
   });
 });

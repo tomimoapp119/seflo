@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getStageStatuses, getStepImpact } from '../../../src/components/stage/stageStatus.ts';
+import { getStageStatuses, getStepGesture, getStepImpact } from '../../../src/components/stage/stageStatus.ts';
 import {
   createInitialPlayerState,
   scenarioPlayerReducer,
@@ -19,7 +19,8 @@ import {
  *
  * 観点: 再生前・防御配置はすべて通常 / 攻撃中は攻撃者が危険 / 到着で被害が出る（移動中はまだ出ない）/
  *       被害は積み重なる / ブロックで守られる・阻止される / すり抜けでスロットが突破される / 複数スロット /
- *       着いた瞬間の演出（ADR-010：出す場所・輪が必ず1つ以上あること）
+ *       着いた瞬間の演出（ADR-010：出す場所・輪が必ず1つ以上あること）/ 持ち出しのステップ /
+ *       ステップの初めのしぐさ（ADR-013：出すステップ・出さない場面）
  */
 
 const scenario = phishingScenario();
@@ -29,6 +30,9 @@ function run(target: Scenario, actions: PlayerAction[], from: PlayerState = crea
 }
 
 const NEXT: PlayerAction = { type: 'next' };
+/** 先頭から最後のステップ（情報の持ち出し）まで「進む」を押す操作 */
+const NEXT_TO_END: PlayerAction[] = Array.from({ length: scenario.steps.length - 1 }, () => NEXT);
+const LAST_INDEX = scenario.steps.length - 1;
 
 function verifyAt(target: Scenario, selections: Record<string, string>, stepIndex: number): PlayerState {
   const watchAll = Array.from({ length: target.steps.length - 1 }, () => NEXT);
@@ -48,7 +52,7 @@ describe('再生前・防御配置', () => {
   });
 
   it('防御配置フェーズでは、進み具合に関わらずすべて通常の状態', () => {
-    const state = run(scenario, [NEXT, NEXT, { type: 'goToDefend' }]);
+    const state = run(scenario, [...NEXT_TO_END, { type: 'goToDefend' }]);
     expect(getStageStatuses(scenario, state, 'arrived').nodes).toEqual({
       attacker: 'normal',
       employee: 'normal',
@@ -79,7 +83,7 @@ describe('攻撃フェーズ', () => {
     });
   });
 
-  it('被害は積み重なり、最後にサーバーが被害を受ける', () => {
+  it('被害は積み重なり、盗んだパスワードでサーバーが被害を受ける', () => {
     const state = run(scenario, [NEXT, NEXT]);
     expect(getStageStatuses(scenario, state, 'moving').nodes.server).toBe('normal');
     expect(getStageStatuses(scenario, state, 'arrived').nodes).toEqual({
@@ -87,6 +91,18 @@ describe('攻撃フェーズ', () => {
       employee: 'danger',
       server: 'danger',
     });
+  });
+
+  it('情報の持ち出し（サーバー→攻撃者）でも、被害はそのまま残り、攻撃者は被害にならない', () => {
+    const state = run(scenario, NEXT_TO_END);
+    for (const progress of ['moving', 'arrived'] as const) {
+      expect(getStageStatuses(scenario, state, progress).nodes).toEqual({
+        attacker: 'danger',
+        employee: 'danger',
+        server: 'danger',
+      });
+    }
+    expect(getStageStatuses(scenario, state, 'arrived').asset).toBe('normal');
   });
 });
 
@@ -115,6 +131,13 @@ describe('検証フェーズ', () => {
     expect(statuses.asset).toBe('normal');
   });
 
+  it('誤答：持ち出しのステップでも、防御パーツは突破されたまま残る', () => {
+    const state = verifyAt(scenario, { auth_gate: 'password_change' }, LAST_INDEX);
+    const statuses = getStageStatuses(scenario, state, 'arrived');
+    expect(statuses.nodes).toEqual({ attacker: 'danger', employee: 'danger', server: 'danger' });
+    expect(statuses.slots).toEqual({ auth_gate: 'danger' });
+  });
+
   it('防御で止まりうるステップより前では、防御パーツは通常のまま', () => {
     const state = verifyAt(scenario, { auth_gate: 'password_change' }, 1);
     expect(getStageStatuses(scenario, state, 'arrived').slots.auth_gate).toBe('normal');
@@ -138,7 +161,7 @@ describe('着いた瞬間の演出（getStepImpact）', () => {
   it('着く前（再生前・移動中）と防御配置フェーズでは出さない', () => {
     expect(getStepImpact(scenario, createInitialPlayerState(), 'idle')).toBeNull();
     expect(getStepImpact(scenario, createInitialPlayerState(), 'moving')).toBeNull();
-    expect(getStepImpact(scenario, run(scenario, [NEXT, NEXT, { type: 'goToDefend' }]), 'arrived')).toBeNull();
+    expect(getStepImpact(scenario, run(scenario, [...NEXT_TO_END, { type: 'goToDefend' }]), 'arrived')).toBeNull();
   });
 
   it('偽メールが届くと、社員のPCが揺れて赤い警告の輪が出る', () => {
@@ -152,6 +175,11 @@ describe('着いた瞬間の演出（getStepImpact）', () => {
 
   it('盗んだパスワードが攻撃者へ届くステップでは出さない（社員はすでに被害の状態）', () => {
     expect(getStepImpact(scenario, run(scenario, [NEXT]), 'arrived')).toBeNull();
+  });
+
+  it('持ち出した情報が攻撃者へ届くステップでは出さない（サーバーはすでに被害の状態）', () => {
+    expect(getStepImpact(scenario, run(scenario, NEXT_TO_END), 'arrived')).toBeNull();
+    expect(getStepImpact(scenario, verifyAt(scenario, { auth_gate: 'password_change' }, LAST_INDEX), 'arrived')).toBeNull();
   });
 
   it('攻撃フェーズでサーバーに侵入されると、サーバーが揺れる', () => {
@@ -203,12 +231,56 @@ describe('着いた瞬間の演出（getStepImpact）', () => {
       createInitialPlayerState(),
       run(scenario, [NEXT]),
       run(scenario, [NEXT, NEXT]),
+      run(scenario, NEXT_TO_END),
       verifyAt(scenario, { auth_gate: 'mfa' }, 2),
       verifyAt(scenario, { auth_gate: 'password_change' }, 2),
+      verifyAt(scenario, { auth_gate: 'password_change' }, LAST_INDEX),
     ];
     for (const state of states) {
       const impact = getStepImpact(scenario, state, 'arrived');
       if (impact) expect(impact.rings.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('ステップの初めのしぐさ（getStepGesture）', () => {
+  it('gesture のあるステップ（偽のログイン画面への入力）では、出発するノード（社員のPC）に出す', () => {
+    const state = run(scenario, [NEXT]);
+    for (const progress of ['moving', 'arrived'] as const) {
+      expect(getStepGesture(scenario, state, progress)).toEqual({ type: 'enter_credentials', nodeId: 'employee' });
+    }
+  });
+
+  it('検証フェーズでも、同じステップで出す（正解・誤答で変えない）', () => {
+    for (const defense of ['mfa', 'password_change']) {
+      expect(getStepGesture(scenario, verifyAt(scenario, { auth_gate: defense }, 1), 'moving')).toEqual({
+        type: 'enter_credentials',
+        nodeId: 'employee',
+      });
+    }
+  });
+
+  it('gesture の無いステップ・再生前・防御配置フェーズでは出さない', () => {
+    expect(getStepGesture(scenario, createInitialPlayerState(), 'arrived')).toBeNull();
+    expect(getStepGesture(scenario, run(scenario, [NEXT, NEXT]), 'moving')).toBeNull();
+    expect(getStepGesture(scenario, run(scenario, NEXT_TO_END), 'moving')).toBeNull();
+    expect(getStepGesture(scenario, run(scenario, [NEXT]), 'idle')).toBeNull();
+    const defend = run(scenario, [...NEXT_TO_END, { type: 'goToDefend' }]);
+    expect(defend.phase).toBe('defend');
+    expect(getStepGesture(scenario, defend, 'arrived')).toBeNull();
+  });
+
+  it('どのステップで出すかはデータ（steps[].gesture）だけで決まる', () => {
+    const moved = toScenario(
+      createPhishingInputWith((draft) => {
+        delete draft.steps[1].gesture;
+        draft.steps[0].gesture = 'enter_credentials';
+      }),
+    );
+    expect(getStepGesture(moved, createInitialPlayerState(), 'moving')).toEqual({
+      type: 'enter_credentials',
+      nodeId: 'attacker',
+    });
+    expect(getStepGesture(moved, run(moved, [NEXT]), 'moving')).toBeNull();
   });
 });
