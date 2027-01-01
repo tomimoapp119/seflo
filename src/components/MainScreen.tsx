@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Phase } from '../domain/scenarioPlayer.ts';
 import { REDUCED_MOTION_QUERY, WIDE_SCREEN_QUERY, useMediaQuery } from '../hooks/useMediaQuery.ts';
 import { usePlayerKeyboard } from '../hooks/usePlayerKeyboard.ts';
-import { useProgress } from '../hooks/useProgress.ts';
 import { useScenarioPlayer } from '../hooks/useScenarioPlayer.ts';
+import { useScreenEntryFocus } from '../hooks/useScreenEntryFocus.ts';
+import { LIST_HASH } from '../navigation/appRoute.ts';
 import type { Scenario } from '../schemas/scenario.ts';
 import { ControlBar } from './controls/ControlBar.tsx';
 import { DefensePicker, defenseOptionsId } from './controls/DefensePicker.tsx';
@@ -29,8 +30,10 @@ import { getStageStatuses, getStepGesture, getStepImpact, type StepProgress } fr
  *   - 演出が終わったか：結果パネルを、着いた瞬間の演出の後に出す（ADR-010）
  *   - 手口のふりかえりを出したか：攻撃を最後まで見て、演出が終わった後に「なぜ引っかかってしまうのか」を出す（ADR-011）
  *   - 用語ポップアップを開いている対象と、開いたボタン（閉じたときにフォーカスを戻す先）
- * - クリアの記録（useProgress）は、結果パネルに「防御成功」を出した時点で行う。判定は再生ロジックの
- *   セレクター（verifyResult）の結果だけを使い、正解パーツを書き込まない（ADR-003）
+ * - クリアの記録は、結果パネルに「防御成功」を出した時点で onCleared を呼んで頼む。判定は再生ロジックの
+ *   セレクター（verifyResult）の結果だけを使い、正解パーツを書き込まない（ADR-003）。記録そのもの（useProgress）は
+ *   App が持つ。一覧画面と同じ記録を見せるため（ADR-010 の再評価トリガー・ADR-015）
+ * - 「シナリオ一覧」へ戻るリンクは、一覧があるとき（シナリオが2つ以上）だけ出す
  * - シナリオを切り替えるときは、呼び出し側で key={scenario.id} を付けて作り直すこと
  */
 
@@ -44,9 +47,25 @@ const TRAVEL_SHARE = 0.55;
 /** 再生を始める前の解説文 */
 const IDLE_CAPTION = '「再生」を押すと、攻撃の流れが始まります。';
 
-export function MainScreen({ scenario }: { scenario: Scenario }) {
+export function MainScreen({
+  scenario,
+  cleared,
+  onCleared,
+  showBackToList,
+  focusHeadingOnMount,
+}: {
+  scenario: Scenario;
+  /** このシナリオをクリア済みか（ヘッダーのバッジ） */
+  cleared: boolean;
+  /** 防御に成功したときに呼ぶ（同じシナリオで何度呼んでもよい） */
+  onCleared: (scenarioId: string) => void;
+  /** 「シナリオ一覧」へ戻るリンクを出すか */
+  showBackToList: boolean;
+  /** 画面が切り替わって開いたか（開いたときに見出しへフォーカスを移す） */
+  focusHeadingOnMount: boolean;
+}) {
   const { state, derived, actions } = useScenarioPlayer(scenario);
-  const { isCleared, markCleared } = useProgress();
+  const headingRef = useScreenEntryFocus<HTMLHeadingElement>(focusHeadingOnMount);
   const isWide = useMediaQuery(WIDE_SCREEN_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const orientation = isWide ? 'horizontal' : 'vertical';
@@ -145,12 +164,12 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
   const showResult = derived.verifyResult !== null && hasSettled;
   const hasClearedNow = showResult && derived.verifyResult?.outcome === 'protected';
   useEffect(() => {
-    if (hasClearedNow) markCleared(scenario.id);
-  }, [hasClearedNow, markCleared, scenario.id]);
+    if (hasClearedNow) onCleared(scenario.id);
+  }, [hasClearedNow, onCleared, scenario.id]);
 
   return (
     <div className="flex min-h-screen flex-col">
-      <AppHeader badge={isCleared(scenario.id) ? <ClearedBadge /> : null}>
+      <AppHeader badge={cleared ? <ClearedBadge /> : null}>
         <PhaseIndicator
           current={state.phase}
           availability={derived.phaseAvailability}
@@ -160,7 +179,18 @@ export function MainScreen({ scenario }: { scenario: Scenario }) {
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-3 px-4 py-3 md:gap-4 md:py-4">
         <div>
-          <h2 className="text-base font-bold text-slate-900 md:text-xl">{scenario.title}</h2>
+          {showBackToList && (
+            <a
+              href={LIST_HASH}
+              className="mb-1 inline-flex items-center gap-1 text-xs font-bold text-blue-800 underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-700 md:text-sm"
+            >
+              <span aria-hidden="true">←</span>
+              シナリオ一覧
+            </a>
+          )}
+          <h2 ref={headingRef} tabIndex={-1} className="text-base font-bold text-slate-900 outline-none md:text-xl">
+            {scenario.title}
+          </h2>
           <p className="mt-0.5 text-xs text-slate-700 md:text-sm">{scenario.description}</p>
         </div>
 

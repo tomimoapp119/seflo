@@ -33,11 +33,18 @@ function toFileName(path: string): string {
  * 追加の検証:
  * - ファイル名（拡張子なし）と `id` が一致すること。どのファイルを直せばよいかを id から辿れるようにするため
  * - 複数ファイルで `id` が重複しないこと。進捗保存のキーが衝突するため
+ * - 複数ファイルで `order`（一覧の並び順）が重複しないこと。同じ値だと、どちらを上に出すかが書き手の意図と
+ *   関係なく決まってしまうため（ADR-015）
+ *
+ * 返すシナリオは `order` の小さい順に並べる。一覧画面はこの順のまま番号を振って出す
+ * （重複の判定はファイル名の順に行い、後のファイルをエラーにする。どのファイルが外れるかを毎回同じにするため）
  */
 export function validateScenarioModules(modules: Readonly<Record<string, unknown>>): ScenarioLoadResult {
   const scenarios: Scenario[] = [];
   const errors: ScenarioLoadError[] = [];
   const seenIds = new Set<string>();
+  /** 並び順 → それを使ったファイル名（重複したときに、どのファイルと重なったかを知らせるため） */
+  const seenOrders = new Map<number, string>();
 
   for (const path of Object.keys(modules).sort()) {
     const file = toFileName(path);
@@ -62,9 +69,21 @@ export function validateScenarioModules(modules: Readonly<Record<string, unknown
       continue;
     }
 
+    const sameOrderFile = seenOrders.get(result.scenario.order);
+    if (sameOrderFile !== undefined) {
+      errors.push({
+        file,
+        issues: [{ path: 'order', message: `order「${result.scenario.order}」が「${sameOrderFile}」と重複しています` }],
+      });
+      continue;
+    }
+
     seenIds.add(result.scenario.id);
+    seenOrders.set(result.scenario.order, file);
     scenarios.push(result.scenario);
   }
+
+  scenarios.sort((a, b) => a.order - b.order);
 
   for (const error of errors) {
     logger.error('ScenarioLoader', 'シナリオ JSON の検証に失敗しました', {

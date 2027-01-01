@@ -265,6 +265,13 @@ export const scenarioSchema = z
     id: idSchema,
     title: textSchema(TEXT_LIMITS.title),
     description: textSchema(TEXT_LIMITS.description),
+    /**
+     * シナリオ一覧での並び順（小さいほど上。ADR-015）
+     * 設計意図: id は進捗の保存に使うため公開後に変えられず、ファイル名の順では並びを決められない。
+     * 並びをデータに持たせ、シナリオを置くだけで一覧に出る形（ADR-003）を保つ。画面の番号は並べた後に
+     * 上から 1, 2, 3… と振るため、間を空けて（10・20…）書いてもよい。重複は読み込み時に検査する
+     */
+    order: z.number().int('整数にしてください').min(1, '1 以上にしてください'),
     nodes: z.array(nodeSchema).min(COUNT_LIMITS.nodes.min).max(COUNT_LIMITS.nodes.max),
     defenseOptions: z
       .array(defenseOptionSchema)

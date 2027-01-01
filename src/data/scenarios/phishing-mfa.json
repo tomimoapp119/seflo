@@ -2,6 +2,7 @@
   "id": "phishing-mfa",
   "title": "フィッシング詐欺と多要素認証（MFA）",
   "description": "偽メールでパスワードが盗まれても、MFAがあれば不正ログインを防げる仕組みを学びます。",
+  "order": 1,
   "nodes": [
     {
       "id": "attacker",

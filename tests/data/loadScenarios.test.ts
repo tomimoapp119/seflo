@@ -5,8 +5,17 @@ import { createPhishingInput, createPhishingInputWith } from '../fixtures/scenar
 /**
  * シナリオ読み込みのテスト
  *
- * 観点: 同梱データがすべて有効 / 壊れたファイルだけを除外 / ファイル名と id の一致 / id の重複 / ログ出力
+ * 観点: 同梱データがすべて有効 / 壊れたファイルだけを除外 / ファイル名と id の一致 / id の重複 /
+ *       一覧の並び順（order の順に並べる・order の重複）/ ログ出力
  */
+
+/** 同梱シナリオの id・並び順だけを変えた入力を作る（ファイル名は id と合わせて渡すこと） */
+function createInputWith(id: string, order: number) {
+  return createPhishingInputWith((draft) => {
+    draft.id = id;
+    draft.order = order;
+  });
+}
 
 describe('loadBundledScenarios（同梱データ）', () => {
   it('同梱のシナリオはすべて検証を通る', () => {
@@ -53,6 +62,32 @@ describe('validateScenarioModules', () => {
     });
     expect(result.scenarios).toHaveLength(1);
     expect(result.errors[0]?.issues[0]?.message).toContain('重複');
+  });
+
+  it('order の小さい順に並べる（ファイル名の順ではない）', () => {
+    const result = validateScenarioModules({
+      './scenarios/aaa-last.json': createInputWith('aaa-last', 30),
+      './scenarios/zzz-first.json': createInputWith('zzz-first', 5),
+      './scenarios/mmm-middle.json': createInputWith('mmm-middle', 10),
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.scenarios.map((scenario) => scenario.id)).toEqual(['zzz-first', 'mmm-middle', 'aaa-last']);
+  });
+
+  it('order が他のファイルと重なれば、ファイル名の順で後のファイルをエラーにする', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = validateScenarioModules({
+      './scenarios/second.json': createInputWith('second', 1),
+      './scenarios/first.json': createInputWith('first', 1),
+    });
+    expect(result.scenarios.map((scenario) => scenario.id)).toEqual(['first']);
+    expect(result.errors).toEqual([
+      { file: 'second.json', issues: [{ path: 'order', message: 'order「1」が「first.json」と重複しています' }] },
+    ]);
+    expect(error).toHaveBeenCalledWith(
+      '[Seflo:ScenarioLoader] シナリオ JSON の検証に失敗しました',
+      expect.objectContaining({ file: 'second.json' }),
+    );
   });
 
   it('シナリオが0件でも例外を投げない', () => {

@@ -37,6 +37,7 @@ export function createMultiSlotInput(): ScenarioDraft {
     id: 'multi-slot',
     title: '複数スロットのテスト',
     description: '防御スロットが2つあるシナリオ。',
+    order: 1,
     nodes: [
       { id: 'attacker', type: 'attacker', label: '攻撃者', x: 10, y: 50, tooltip: '攻撃者。' },
       { id: 'pc', type: 'user_pc', label: '社員のPC', x: 50, y: 50, tooltip: '社員の端末。' },
