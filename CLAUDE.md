@@ -11,7 +11,7 @@
 ## 技術スタック・開発フェーズ
 - React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
 - テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
-- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。次は Phase 2 の候補（GitHub の Issue #5。#4 のしぐさ・シナリオ一覧画面・#6 の中継型のフィッシングとパスキーは対応済み：ADR-013・ADR-015・ADR-016）
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。Phase 2 の Issue（#4 のしぐさ・シナリオ一覧画面・#6 の中継型のフィッシングとパスキー・#5 の送信元の認証）は対応済み（ADR-013・ADR-015・ADR-016・ADR-017）。次の候補は docs/requirements_11cat.md の 2-2
 
 ## 主なファイル
 - `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）・攻撃する側のノードの種類（`ATTACKER_SIDE_NODE_TYPES`）
@@ -26,7 +26,7 @@
 - `src/components/controls/`：再生バー・防御パーツの選択・結果パネル／`src/components/layout/`：ヘッダー・フェーズ表示・フッター（情報の扱い・窓口）／`src/config/support.ts`：問題報告の窓口（Issue の URL）／`src/components/ui/`：ボタンの見た目・フォーカス
 - `src/hooks/useMediaQuery.ts`（画面幅・動きを減らす設定）、`src/hooks/usePlayerKeyboard.ts`（Space・←→）、`src/hooks/useLocationHash.ts`（`#` の購読）、`src/hooks/useScreenEntryFocus.ts`（画面を切り替えた後の見出しへのフォーカス）
 - `src/data/progressStorage.ts`（進捗の保存形式・検証・読み書き）／`src/hooks/useProgress.ts`（`App` から使うフック）
-- `src/components/lure/LurePanel.tsx`：手口のふりかえり「なぜ引っかかってしまうのか」（シナリオの `lure` から、偽メールの見本と番号付きの理由を描く：ADR-011）
+- `src/components/lure/LurePanel.tsx`：手口のふりかえり「なぜ引っかかってしまうのか」（シナリオの `lure` から、偽メールの見本と番号付きの理由を描く：ADR-011。リンクの無い見本ではボタンとリンク先を出さない：ADR-017）
 - `src/components/ui/ExplanationDetails.tsx`：開け閉めできる詳しい説明の欄（気を付けること `cautionDetail` と、防げなかった理由 `failureDetail` で共通。出す条件は `getFailureDetails`：ADR-016）
 - `src/components/explainer/DefenseExplainerPanel.tsx`：防げた理由「なぜ〇〇で防げたのか」（防御パーツの `explainer` から関門と理由を描く。出す条件は `getDefenseExplanations`：ADR-012）／`src/components/ui/NumberBadge.tsx`（番号の印）
 - `src/components/errors/`（エラー画面・ErrorBoundary）／`src/utils/errorReporting.ts`（例外の要約と記録。`main.tsx` で3層を登録）
@@ -49,8 +49,9 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - 防御パーツの `tooltip` に答えのヒントを書かない。理由は `feedback` に書く（要件定義書 3.5）。手口のふりかえり（`lure`）にも、どの防御が効くかは書かない。
 - 防げなかった理由の詳しい説明（`failureDetail`）は正解ではないパーツにだけ書き、失敗したときだけ、結果パネル（`role="status"`）の外に閉じた欄で出す。正解のパーツの名前は書かない（ADR-016）。
 - 防げた理由（`explainer`）は正解のパーツにだけ書き、成功したときだけ出す（誤答で答えを見せない）。防御が万能だと誤解させないよう `caution` を添える。`caution` の「なぜ？」を掘り下げる `cautionDetail` は、はじめは閉じた欄で出す（ADR-012）。
-- 偽メールの見本のアドレス・リンク先は、例示用のドメイン（example.com・〇〇.example など）だけを使う。スキーマが検査する。見本は押せる要素にしない（ADR-011）。
-- 攻撃者が用意したノード（偽サイトなど）は攻撃する側の種類にし、状態は攻撃者と同じ規則にする（届いても被害にしない）。縦並びの高さはノード3つ分で止め、4つ以上は段とイラストを同じ割合で縮める。同梱の全シナリオで重ならないことをテストで確かめる（ADR-016）。
+- 偽メールの見本のアドレス・リンク先は、例示用のドメイン（example.com・〇〇.example など）だけを使う。スキーマが検査する。見本は押せる要素にしない（ADR-011）。リンク（`linkLabel`・`linkUrl`）は2つとも書くか、2つとも省く（ADR-017）。
+- 防御を選ぶ前に見える文と、誤答のときに出す文に、正解のパーツの名前（かっこの中の略語も）を書かない。同梱の全シナリオで `tests/data/loadScenarios.test.ts` が検査する。全シナリオ共通の部品の文言（結果パネルの見出しなど）は、どのシナリオの被害にも当てはまる言い方にする（ADR-017）。
+- 攻撃者が用意したノード（偽サイトなど）は攻撃する側の種類にし、状態は攻撃者と同じ規則にする（届いても被害にしない）。縦並びの高さはノード3つ分で止め、4つ以上は段とイラストを同じ割合で縮める。同梱の全シナリオで重ならないことをテストで確かめる（ADR-016）。テストは名前の幅を見積もりで測るため、名前の長いノードはブラウザのスマホの幅でも確かめる（ADR-017）。
 - しぐさ（ステップの `gesture`）はシナリオ JSON で指定し、吹き出しは移動の時間の中で見せる（1ステップの長さ・着いた後の時間を変えない）。偽のログイン画面の見本には、文字・実在のロゴ・アドレスを描かない（ADR-013）。
 - ステップ再生の状態遷移は純粋な reducer に置き、`useScenarioPlayer` はタイマーだけを持つ（ADR-004）。
 - 画面は URL の `#` の後ろだけで決める（一覧 `#/`・学習画面 `#/scenario/<id>`）。ルーターのライブラリは使わない。シナリオが1つだけの間は一覧を飛ばす。シナリオの `order`（一覧の並び）はファイルをまたいで重ねない。`id` は進捗と URL に使うため公開後に変えない（ADR-015）。

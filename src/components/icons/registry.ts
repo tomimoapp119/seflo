@@ -6,13 +6,18 @@ import { FakeLoginScreen } from './FakeLoginScreen.tsx';
 import { FakeMailAsset } from './FakeMailAsset.tsx';
 import { FakeSiteIcon } from './FakeSiteIcon.tsx';
 import { LeakedDataAsset } from './LeakedDataAsset.tsx';
+import { MailServerIcon } from './MailServerIcon.tsx';
 import { MfaShieldIcon } from './MfaShieldIcon.tsx';
 import { OneTimeCodeIcon } from './OneTimeCodeIcon.tsx';
 import { PasskeyIcon } from './PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from './PasswordRefreshIcon.tsx';
+import { PaymentAsset } from './PaymentAsset.tsx';
+import { SenderAuthIcon } from './SenderAuthIcon.tsx';
 import { StolenPasswordAsset } from './StolenPasswordAsset.tsx';
 import { StolenSessionAsset } from './StolenSessionAsset.tsx';
+import { TlsEncryptionIcon } from './TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from './VaultServerIcon.tsx';
+import { VirusScanIcon } from './VirusScanIcon.tsx';
 import type { GestureVisualProps, StatusIconProps } from './types.ts';
 
 /**
@@ -30,6 +35,7 @@ export const NODE_ICONS = {
   user_pc: EmployeePcIcon,
   vault_server: VaultServerIcon,
   fake_site: FakeSiteIcon,
+  mail_server: MailServerIcon,
 } satisfies Record<NodeType, IconComponent>;
 
 export const DEFENSE_ICON_COMPONENTS = {
@@ -37,6 +43,9 @@ export const DEFENSE_ICON_COMPONENTS = {
   key_refresh: PasswordRefreshIcon,
   passkey: PasskeyIcon,
   one_time_code: OneTimeCodeIcon,
+  sender_auth: SenderAuthIcon,
+  virus_scan: VirusScanIcon,
+  tls_encryption: TlsEncryptionIcon,
 } satisfies Record<DefenseIcon, IconComponent>;
 
 export const ASSET_ICONS = {
@@ -44,6 +53,7 @@ export const ASSET_ICONS = {
   stolen_password: StolenPasswordAsset,
   leaked_data: LeakedDataAsset,
   stolen_session: StolenSessionAsset,
+  payment: PaymentAsset,
 } satisfies Record<AssetType, IconComponent>;
 
 /** steps[].gesture → しぐさの吹き出し（状態を持たないため、ほかの対応表と型を分ける） */

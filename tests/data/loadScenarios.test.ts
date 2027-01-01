@@ -5,8 +5,8 @@ import { createPhishingInput, createPhishingInputWith } from '../fixtures/scenar
 /**
  * シナリオ読み込みのテスト
  *
- * 観点: 同梱データがすべて有効 / 壊れたファイルだけを除外 / ファイル名と id の一致 / id の重複 /
- *       一覧の並び順（order の順に並べる・order の重複）/ ログ出力
+ * 観点: 同梱データがすべて有効 / 同梱データの文面で答えを見せない / 壊れたファイルだけを除外 /
+ *       ファイル名と id の一致 / id の重複 / 一覧の並び順（order の順に並べる・order の重複）/ ログ出力
  */
 
 /** 同梱シナリオの id・並び順だけを変えた入力を作る（ファイル名は id と合わせて渡すこと） */
@@ -23,6 +23,50 @@ describe('loadBundledScenarios（同梱データ）', () => {
     expect(result.errors).toEqual([]);
     expect(result.scenarios.map((scenario) => scenario.id)).toContain('phishing-mfa');
   });
+});
+
+/**
+ * 正解のパーツを指す言葉（名前と、かっこの中の略語）
+ * 例：「送信元の認証（SPF・DKIM・DMARC）」→ 送信元の認証・SPF・DKIM・DMARC
+ */
+function answerTerms(label: string): string[] {
+  const match = /^(.*?)(?:（(.*)）)?$/.exec(label);
+  const base = match?.[1] ?? label;
+  const inner = match?.[2]?.split(/[・、]/).map((term) => term.trim()) ?? [];
+  return [base, ...inner].filter((term) => term !== '');
+}
+
+describe('同梱のシナリオの文面（答えを見せない：要件定義書 3.5・ADR-011・ADR-016）', () => {
+  /**
+   * 設計意図: 防御を選ぶ前に見える文（用語の解説・手口のふりかえり・攻撃の解説文）と、誤答のときに出す文
+   * （不正解のパーツの feedback・failureDetail・すり抜けたときの解説文）に、正解のパーツの名前が入ると、
+   * 再挑戦の前に答えが分かってしまう。シナリオを足すたびに目で確かめる代わりに、同梱の全シナリオで確かめる
+   */
+  it.each(loadBundledScenarios().scenarios.map((scenario) => [scenario.id, scenario] as const))(
+    '%s：防御を選ぶ前と誤答のときの文に、正解のパーツの名前を書かない',
+    (_id, scenario) => {
+      const correctIds = new Set(scenario.defenseSlots.map((slot) => slot.correctDefenseId));
+      const terms = scenario.defenseOptions
+        .filter((option) => correctIds.has(option.id))
+        .flatMap((option) => answerTerms(option.label));
+      expect(terms.length).toBeGreaterThan(0);
+
+      const texts = [
+        ...scenario.nodes.map((node) => node.tooltip),
+        ...scenario.defenseOptions.map((option) => option.tooltip),
+        ...scenario.defenseOptions
+          .filter((option) => !correctIds.has(option.id))
+          .flatMap((option) => [option.feedback, JSON.stringify(option.failureDetail ?? {})]),
+        ...scenario.steps.flatMap((step) =>
+          'blockedBy' in step ? [step.captionVulnerable, step.captionWrongDefense] : [step.caption],
+        ),
+        JSON.stringify(scenario.lure ?? {}),
+      ];
+      for (const text of texts) {
+        for (const term of terms) expect(text, `「${term}」が書かれています`).not.toContain(term);
+      }
+    },
+  );
 });
 
 describe('validateScenarioModules', () => {

@@ -30,7 +30,7 @@
 | 画面 | `src/components/MainScreen.tsx`・`src/components/ScenarioListScreen.tsx` | 学習画面の組み立て。表示だけの状態（再生を始めたか・着いたか・演出が終わったか・ポップアップ）。シナリオ一覧（番号・シナリオ名・説明・クリア済みの目印） | 再生の状態は reducer に任せる（ADR-009）。クリアの記録は `App` から受け取る（ADR-015） |
 | ステージ | `src/components/stage/` | 座標の計算（`stageGeometry.ts`：弧・スロット・アセットの経路・しぐさの吹き出しの位置・縦並びの高さの上限）、イラストの状態・演出・しぐさを出すかの規則（`stageStatus.ts`。攻撃する側は攻撃者と偽サイト）、描画（しぐさの吹き出しは `StepGesture.tsx`） | 規則は純粋関数でテストする。同梱の全シナリオで重ならないことも確かめる（ADR-009 / ADR-010 / ADR-013 / ADR-016） |
 | 操作部品 | `src/components/controls/`・`layout/`・`ui/` | 再生バー・防御パーツの選択・結果パネル・ヘッダー・フッター（情報を集めない旨・窓口。URL は `src/config/support.ts`）・ボタンの見た目 | 活性はセレクターの結果をそのまま使う |
-| 手口のふりかえり | `src/components/lure/LurePanel.tsx` | 「なぜ引っかかってしまうのか」（偽メールの見本と番号付きの理由） | 中身はシナリオの `lure` だけ。押せる要素を作らない（ADR-011） |
+| 手口のふりかえり | `src/components/lure/LurePanel.tsx` | 「なぜ引っかかってしまうのか」（偽メールの見本と番号付きの理由）。リンクの無い見本では、ボタンとリンク先の行を出さない（ADR-017） | 中身はシナリオの `lure` だけ。押せる要素を作らない（ADR-011） |
 | 防げた理由 | `src/components/explainer/DefenseExplainerPanel.tsx`・`src/components/ui/NumberBadge.tsx`・`src/components/ui/ExplanationDetails.tsx`（開け閉めできる詳しい説明の欄。気を付けることと、防げなかった理由で共通：ADR-016） | 「なぜ〇〇で防げたのか」（攻撃者が通る関門と番号付きの理由・気を付けること） | 出す条件はセレクター `getDefenseExplanations`（成功したときだけ：ADR-012） |
 | イラスト | `src/components/icons/` | SVG（`IconFrame` で包む）、パレット、名前→SVG の対応表（ノード・防御パーツ・アセット・しぐさの吹き出し `GESTURE_VISUALS`） | 色は `PALETTE` だけ。線幅 2.5〜3（ADR-008） |
 | エラー | `src/components/errors/`・`src/utils/errorReporting.ts`・`src/utils/logger.ts` | フォールバック画面、例外の要約と記録、構造化ログ | 外部へ送らない。データ本文を出さない |
@@ -53,7 +53,7 @@ state ＋ 着いたか（Motion の onAnimationComplete）─▶ getStageStatuse
 
 | テスト | 確かめること |
 |---|---|
-| `schemas/scenario.test.ts`・`data/loadScenarios.test.ts` | シナリオの検証（相互参照・上限・`order`）、読み込みの失敗の扱い、`order` の順の並びと重複 |
+| `schemas/scenario.test.ts`・`data/loadScenarios.test.ts` | シナリオの検証（相互参照・上限・`order`・見本のリンクの省略）、読み込みの失敗の扱い、`order` の順の並びと重複、同梱の全シナリオの文面で答えを見せないこと（ADR-017） |
 | `navigation/appRoute.test.ts` | `#` の読み取り、出す画面の決め方（1つだけなら一覧を飛ばす・見つからないとき）、切り替えとみなす単位、タブの題名（`index.html` と同じ） |
 | `domain/scenarioPlayer.test.ts`・`hooks/useScenarioPlayer.test.tsx` | 再生の状態遷移（境界値・割り込み）、判定、自動再生の時間 |
 | `components/stage/*.test.ts` | 座標（重なり・弾き返しの位置・しぐさの間の待ち・吹き出しがノード・名前・弧に重ならないこと）、イラストの状態・演出・しぐさを出すかの規則 |
@@ -61,4 +61,4 @@ state ＋ 着いたか（Motion の onAnimationComplete）─▶ getStageStatuse
 | `data/progressStorage.test.ts`・`hooks/useProgress.test.tsx` | 進捗の検証・破損データ・保存できない環境・別タブとの合流 |
 | `utils/*.test.ts`・`components/errors/*.test.tsx` | ログの切り詰め、例外の捕捉、エラー画面・ErrorBoundary |
 | `config/securityHeaders.test.ts` | `_headers` の書式と上限、CSP が緩んでいないこと、`index.html` にインラインの script・style が無いこと |
-| `app/App.test.tsx` | 画面の通し操作（3フェーズ・持ち出しのステップ・しぐさの吹き出し・ポップアップ・キー操作・横並び／縦並び・動きを減らす・バッジ・エラー画面・シナリオ一覧と切り替え・見出しへのフォーカス・タブの題名） |
+| `app/App.test.tsx` | 画面の通し操作（3フェーズ・持ち出しのステップ・しぐさの吹き出し・ポップアップ・キー操作・横並び／縦並び・動きを減らす・バッジ・エラー画面・シナリオ一覧と切り替え・見出しへのフォーカス・タブの題名・同梱の2つ目と3つ目のシナリオ。3つ目は勝敗を決めるステップが1つ目：ADR-017） |

@@ -25,7 +25,8 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  * 設計意図:
  * - 1つ目のシナリオ（フィッシングと MFA）のテストは、そのシナリオだけを読み込んだ結果で描く（phishingOnly）。
  *   同梱のシナリオが増えるとトップが一覧になるため、同梱のデータに頼らず、学習画面から始められるようにする。
- *   同梱のデータそのもの（一覧・2つ目のシナリオ）は、末尾の describe で確かめる
+ *   同梱のデータそのもの（一覧・2つ目・3つ目のシナリオ）は、末尾の describe で確かめる
+ *   （3つ目は、勝敗を決めるステップが1つ目にある：ADR-017）
  * - タイマーに頼らず、「進む」ボタンの手動操作で状態を進める（自動再生のタイマーはフックのテストで確かめる）
  * - Motion のアニメーションはテスト共通設定（tests/setup.ts）で即座に終わるため、到着後の状態は waitFor で待つ
  */
@@ -512,7 +513,7 @@ describe('検証：誤答（定期的なパスワード変更）', () => {
     expect(stage().querySelector('[data-asset="leaked_data"]')).not.toBeNull();
 
     const result = await screen.findByRole('status');
-    expect(result).toHaveTextContent('防御失敗…侵入されました');
+    expect(result).toHaveTextContent('防御失敗…攻撃を防げませんでした');
     expect(result).toHaveTextContent('なぜ防げなかったのか');
     expect(result).toHaveTextContent('定期変更だけでは防げません');
     expect(nodeButton('社内サーバー')).toHaveAttribute('data-status', 'danger');
@@ -962,12 +963,13 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
     throw new Error('「進む」が押せなくならないまま、ステップの数を超えました');
   }
 
-  it('同梱のデータでは一覧を出し、1つ目のシナリオの次に並べる', () => {
+  it('同梱のデータでは一覧を出し、order の順（1つ目のシナリオの次）に並べる', () => {
     render(<App />);
     const items = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(items.map((item) => within(item).getByRole('link').textContent)).toEqual([
       'フィッシング詐欺と多要素認証（MFA）',
       RELAY_TITLE,
+      '差出人を偽るメールと送信元の認証',
     ]);
   });
 
@@ -1034,7 +1036,7 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
     verifyRelayWith(defense);
     expect(screen.getByText(`ステップ ${RELAY_STEPS} / ${RELAY_STEPS}`)).toBeInTheDocument();
     const result = await screen.findByRole('status');
-    expect(result).toHaveTextContent('防御失敗…侵入されました');
+    expect(result).toHaveTextContent('防御失敗…攻撃を防げませんでした');
     expect(result).toHaveTextContent(reason);
     expect(slotButton()).toHaveAttribute('data-status', 'danger');
     expect(screen.queryByRole('heading', { name: /^なぜ.*で防げたのか$/ })).not.toBeInTheDocument();
@@ -1087,5 +1089,130 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
     for (let count = 1; count < RELAY_DECISIVE; count += 1) clickNext(1);
     expect(await screen.findByRole('status')).toHaveTextContent('防御成功');
     expect(document.querySelector('details[data-failure-detail]')).toBeNull();
+  });
+});
+
+describe('同梱のシナリオ：差出人を偽るメールと送信元の認証（ADR-017）', () => {
+  const TITLE = '差出人を偽るメールと送信元の認証';
+  /** 攻撃の流れのステップ数（偽メールがメールサーバーに届く → 社員へ配られる → 振り込む） */
+  const STEPS = 3;
+  const SENDER_AUTH = /送信元の認証（SPF・DKIM・DMARC）/;
+
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  /** 同梱のデータで開き、一覧から3つ目のシナリオを開く */
+  async function openSenderAuth() {
+    render(<App />);
+    fireEvent.click(screen.getByRole('link', { name: TITLE }));
+    await screen.findByRole('heading', { level: 2, name: TITLE });
+  }
+
+  /** 攻撃を最後まで見て防御配置へ進み、指定の防御で検証を始める（ステップ1のまま） */
+  function startVerifyWith(defense: RegExp) {
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    fireEvent.click(screen.getByRole('radio', { name: defense }));
+    click('防御を検証');
+  }
+
+  /** 指定の防御で検証し、再生できる最後のステップまで進める */
+  function verifySenderAuthWith(defense: RegExp) {
+    startVerifyWith(defense);
+    for (let count = 0; count < STEPS; count += 1) {
+      const next = screen.getByRole('button', { name: '進む' });
+      if ((next as HTMLButtonElement).disabled) return;
+      fireEvent.click(next);
+    }
+    throw new Error('「進む」が押せなくならないまま、ステップの数を超えました');
+  }
+
+  it('攻撃は3ステップ：偽メールはまずメールサーバーを通って社員へ配られ、最後にお金が攻撃者へ渡る', async () => {
+    await openSenderAuth();
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    clickNext(1);
+    expect(caption()).toHaveTextContent('偽メールは、いつもの取引先からのメールとして、経理の社員の受信箱に届きます。');
+    await waitFor(() => expect(nodeButton('経理のPC')).toHaveAttribute('data-status', 'danger'));
+    // 偽メールを通してしまったメールサーバーも、被害の状態のまま残る
+    expect(nodeButton('会社のメールサーバー')).toHaveAttribute('data-status', 'danger');
+    clickNext(1);
+    expect(caption()).toHaveTextContent('社員は疑わずに新しい口座へ振り込み、代金は攻撃者の手に渡ってしまいます。');
+    expect(stage().querySelector('[data-asset="payment"]')).not.toBeNull();
+    const lure = await screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
+    // 文だけで頼むメールなので、見本にボタンとリンク先の行を出さない
+    expect(within(lure).getByText('振込先口座変更のお願い')).toBeInTheDocument();
+    expect(within(lure).queryByText(/ボタンのリンク先/)).not.toBeInTheDocument();
+  });
+
+  it('防御の選択肢は3つ（ウイルス検査・送信元の認証・暗号化）', async () => {
+    await openSenderAuth();
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    for (const name of [/添付ファイルのウイルス検査/, SENDER_AUTH, /通信の暗号化（TLS）/]) {
+      expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('送信元の認証：1つ目で止まり、偽メールが着いてから成功の結果と「なぜ〜で防げたのか」を出す', async () => {
+    await openSenderAuth();
+    startVerifyWith(SENDER_AUTH);
+    // 勝敗を決めるステップが1つ目なので、検証を始めた時点で再生できる最後のステップにいる
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
+    expect(caption()).toHaveTextContent('送ってきたサーバーが取引先のものではなく、メールサーバーが受け取りを断りました！');
+    // 同じ描画の中ではまだ偽メールが着いていないため、結果を出さない（演出を隠さない）
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御成功！シナリオクリア');
+    expect(nodeButton('会社のメールサーバー')).toHaveAttribute('data-status', 'protected');
+    expect(nodeButton('攻撃者')).toHaveAttribute('data-status', 'protected');
+    // 偽メールは社員まで届かない
+    expect(nodeButton('経理のPC')).toHaveAttribute('data-status', 'normal');
+    expect(stage().querySelector('[data-asset="payment"]')).toBeNull();
+    const panel = screen.getByRole('region', { name: 'なぜ送信元の認証（SPF・DKIM・DMARC）で防げたのか' });
+    const detail = panel.querySelector('details[data-caution-detail]');
+    expect(detail).not.toHaveAttribute('open');
+    expect(detail).toHaveTextContent('なぜ送信元の認証でも気を付けるの？');
+    expect(document.querySelector('details[data-failure-detail]')).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      clearedScenarioIds: ['spoofed-sender-auth'],
+    });
+  });
+
+  it('誤答で1つ目をすり抜けても、振込を見るまでは結果を出さない', async () => {
+    await openSenderAuth();
+    startVerifyWith(/通信の暗号化（TLS）/);
+    expect(caption()).toHaveTextContent('差出人の欄が偽物でも、この守りは確かめません。偽メールはメールサーバーを通ります！');
+    await waitFor(() => expect(slotButton()).toHaveAttribute('data-status', 'danger'));
+    expect(nodeButton('会社のメールサーバー')).toHaveAttribute('data-status', 'danger');
+    expect(screen.getByRole('button', { name: '進む' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [/添付ファイルのウイルス検査/, 'virus_scan', 'なぜウイルス検査をしたのに届いたの？', 'ウイルス検査が調べるものがなく'],
+    [/通信の暗号化（TLS）/, 'tls_encryption', 'なぜ暗号化していたのに届いたの？', '暗号化が守るのは、メールを送る途中の道です'],
+  ])('%s：振込まで進み、失敗の結果とその理由、防げなかった理由の閉じた欄を出す', async (defense, optionId, summary, reason) => {
+    await openSenderAuth();
+    verifySenderAuthWith(defense);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御失敗…攻撃を防げませんでした');
+    expect(result).toHaveTextContent(reason);
+    expect(slotButton()).toHaveAttribute('data-status', 'danger');
+    expect(screen.queryByRole('heading', { name: /^なぜ.*で防げたのか$/ })).not.toBeInTheDocument();
+    const details = document.querySelector<HTMLElement>(`details[data-failure-detail="${optionId}"]`);
+    if (!details) throw new Error('防げなかった理由の欄がありません');
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText(summary).tagName).toBe('SUMMARY');
+    expect(within(details).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
+    // 誤答で答えを見せない（正解のパーツの名前を出さない）
+    expect(details).not.toHaveTextContent('送信元の認証');
+    expect(result.nextElementSibling).toBe(details);
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
   });
 });
