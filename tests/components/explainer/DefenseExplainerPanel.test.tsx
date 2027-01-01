@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DefenseExplainerPanel } from '../../../src/components/explainer/DefenseExplainerPanel.tsx';
 import type { DefenseExplanation } from '../../../src/domain/scenarioPlayer.ts';
@@ -53,6 +53,48 @@ describe('DefenseExplainerPanel', () => {
     unmount();
     render(<DefenseExplainerPanel explanation={mfaExplanation({ caution: undefined })} />);
     expect(within(panel()).queryByText('それでも気を付けること：')).toBeNull();
+  });
+
+  it('気を付けることの詳しい説明は、はじめは閉じた欄に入れ、押すと開く（ADR-012 の改訂）', () => {
+    render(<DefenseExplainerPanel explanation={mfaExplanation()} />);
+    const details = panel().querySelector('details[data-caution-detail]');
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute('open');
+    const summary = within(details as HTMLElement).getByText('なぜMFAでも防げないことがあるの？');
+    expect(summary.tagName).toBe('SUMMARY');
+
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute('open');
+  });
+
+  it('詳しい説明の段階は、手口と同じ赤い番号の印で並べ（読み上げでは「段階1」）、最後の一文を添える', () => {
+    render(<DefenseExplainerPanel explanation={mfaExplanation()} />);
+    const steps = within(panel()).getByRole('list', { name: 'この手口の流れ' });
+    const items = within(steps).getAllByRole('listitem');
+    expect(items).toHaveLength(4);
+    expect(items[0]).toHaveTextContent('段階1偽サイトが代わりに入力：偽サイトは、社員が入力したIDとパスワードを');
+    expect(items[2]).toHaveTextContent('通行証を写し取られる：');
+    expect(items[0]?.querySelector('[data-mark="1"]')).toHaveClass('bg-red-700');
+    expect(panel().querySelector('details[data-caution-detail]')).toHaveTextContent(
+      'パスキーは、登録した本物のサイトのアドレスでしか働かないため',
+    );
+  });
+
+  it('詳しい説明が無いとき・気を付けることが無いときは、閉じた欄を出さない', () => {
+    const { unmount } = render(<DefenseExplainerPanel explanation={mfaExplanation({ cautionDetail: undefined })} />);
+    expect(panel().querySelector('details')).toBeNull();
+    expect(within(panel()).getByText('それでも気を付けること：')).toBeInTheDocument();
+    unmount();
+    // スキーマが拒否する組み合わせだが、画面でも置き場所の無い説明は出さない
+    render(<DefenseExplainerPanel explanation={mfaExplanation({ caution: undefined })} />);
+    expect(panel().querySelector('details')).toBeNull();
+  });
+
+  it('詳しい説明の最後の一文は省略できる', () => {
+    const base = mfaExplanation().explainer.cautionDetail;
+    if (!base) throw new Error('同梱シナリオに cautionDetail がありません');
+    render(<DefenseExplainerPanel explanation={mfaExplanation({ cautionDetail: { ...base, note: undefined } })} />);
+    expect(panel().querySelector('details')).not.toHaveTextContent('パスキー');
   });
 
   it('関門が1つなら「ここで止まる」だけを出す', () => {
