@@ -28,6 +28,7 @@
 - `src/components/explainer/DefenseExplainerPanel.tsx`：防げた理由「なぜ〇〇で防げたのか」（防御パーツの `explainer` から関門と理由を描く。出す条件は `getDefenseExplanations`：ADR-012）／`src/components/ui/NumberBadge.tsx`（番号の印）
 - `src/components/errors/`（エラー画面・ErrorBoundary）／`src/utils/errorReporting.ts`（例外の要約と記録。`main.tsx` で3層を登録）
 - `src/components/dev/IconGallery.tsx`：イラスト見本。開発サーバーの `/#icons` でだけ開く（本番ビルドに含めない）
+- `public/_headers`：本番のレスポンスヘッダー（CSP など。Cloudflare Pages が付ける）／`tests/config/securityHeaders.test.ts`（緩んでいないかの検査：ADR-014）
 
 ## コマンド
 ```bash
@@ -51,6 +52,7 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - 文字・線・輪郭には濃い色、塗りにはパレットの色を使う。ライトモードのみ（ADR-005）。
 - SVG は `IconFrame` で包み、色は `PALETTE` からだけ取る。線幅は 2.5〜3。規格違反は `tests/components/icons.test.tsx` が検出する（ADR-008）。ロゴの形を変えたら `public/favicon.svg` も直す。
 - `dangerouslySetInnerHTML` は使わない。
+- 本番は `public/_headers` の CSP で、読み込みを同じ置き場所だけに絞っている。インラインの script・style（`<style>` の差し込み・`setAttribute('style', …)` を含む）、外部のスクリプト・スタイル・画像・フォント、`eval` の類を足すと本番で止まる。ヘッダーは開発サーバーでは付かないため、変えたら 01 運用手順の 2-D で確かめる。Zod のスキーマを作るファイルは、先頭で `src/schemas/zodConfig.ts` を読み込む（ADR-014）。
 - 進捗は `localStorage`（`seflo_progress_v1`）に「クリアしたシナリオの ID」だけを保存し、読み込み時に Zod で検証する。読み書きの失敗でアプリを止めない。形式を変えるときは `schemaVersion` を上げる（ADR-010）。
 - 例外は外部へ送らない。ログは `logger` / `reportError` を通し、保存値・シナリオ本文を出さない（ADR-002 / ADR-010）。
 - コードを変えたら、要件定義書・ADR・README の進み具合を同じ変更で更新する。

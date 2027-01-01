@@ -16,7 +16,7 @@
 - **外部通信ゼロ・維持費ゼロ**：サーバー・DB・認証・解析・エラー監視サービスを持たない完全静的サイト。進捗（クリア状態）はこのブラウザの `localStorage` だけに保存する（[ADR-001](docs/maintenance/03_decision_records_adr.md)）。
 
 ## 情報の扱い
-Seflo は、お名前・メールアドレスなどの情報を集めず、外部へ送信もしません。アクセス解析・広告もありません。クリアの記録は、お使いのブラウザの `localStorage` にだけ保存します。不具合は GitHub の Issue からお知らせください（個人情報は書かないでください）。
+Seflo は、お名前・メールアドレスなどの情報を集めず、外部へ送信もしません。アクセス解析・広告もありません。ブラウザにも、この置き場所以外からの読み込みや外部への通信をしないよう、CSP（Content-Security-Policy）で指示しています。クリアの記録は、お使いのブラウザの `localStorage` にだけ保存します。不具合は GitHub の Issue からお知らせください（個人情報は書かないでください）。
 
 ## 技術スタック
 - **UI**：React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4
@@ -58,6 +58,7 @@ npm audit --omit=dev --audit-level=high
 
 - [x] **Stage 2（公開前ゲート）**：「情報を収集・送信しない」旨のフッター（LEGAL-02）・問題報告の窓口（GitHub の Issue とテンプレート）・二要素認証・`main` のブランチ保護・Cloudflare Pages での公開（https://seflo.pages.dev ）・ロールバックの試行・初心者による確認まで完了。確認の結果で、防げた理由の言い過ぎを直し（ADR-012 の改訂）、結果パネルを画面に入れるようにした。中継型の手口で MFA でも防げない理由を、開け閉めできる欄で4段階に説明した（テスト計429件）
 - [x] **Phase 2：演出のしぐさ**（[Issue #4](https://github.com/tomimoapp119/seflo/issues/4)）：偽のログイン画面に入力するしぐさ（吹き出し）と、情報を持ち出すステップ4を追加し、手口のふりかえりに気付けるかを確かめ直した（ADR-013。テスト計482件）
+- [x] **Phase 2：セキュリティヘッダー**：CSP（読み込みを同じ置き場所だけに絞る）・枠への埋め込みの禁止などを `public/_headers` で付け、テストと CI で緩みを検査する。Zod は文字列からコードを作らない設定で動かす（ADR-014。テスト計502件）
 
 次は Phase 2 の候補（[GitHub の Issue](https://github.com/tomimoapp119/seflo/issues)：送信元の認証・中継型のフィッシング）。
 

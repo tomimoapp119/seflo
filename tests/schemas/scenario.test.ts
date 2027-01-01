@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { TEXT_LIMITS, isDefendableStep, isReservedExampleHost, parseScenario } from '../../src/schemas/scenario.ts';
 import {
   createMultiSlotInput,
@@ -640,5 +641,12 @@ describe('parseScenario：防げた理由の説明（defenseOptions[].explainer�
       }),
       'defenseOptions.0.explainer.gates.0',
     );
+  });
+});
+
+describe('Zod の全体の設定（ADR-014）', () => {
+  it('文字列からコードを作る仕組みを使わない設定（jitless）で動く（本番の CSP が eval の類を禁止しているため）', () => {
+    // スキーマのファイルを読み込んだ時点で設定済みであること（オブジェクトのスキーマを作るときに、使えるかの試しが走るため）
+    expect(z.config().jitless).toBe(true);
   });
 });

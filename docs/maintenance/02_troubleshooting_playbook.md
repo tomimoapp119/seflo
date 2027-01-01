@@ -15,6 +15,7 @@
 | アセットが動かず、その場でふわっと出る | OS の「視差効果を減らす／アニメーションを減らす」設定 | OS の設定 | 仕様どおり（要件定義書 4.3） |
 | 結果パネルが出ない | 着いた瞬間の演出の合図が届いていない | `getStepImpact` が輪のない演出を返していないか（テスト「必ず輪を1つ以上含める」） | 規則を直し、テストを足す（ADR-010） |
 | Space を押しても再生しない | ボタンや選択肢にフォーカスがある | — | 仕様どおり（二重動作の防止：要件定義書 4.3）。ステージの外の余白を押してから操作する |
+| 公開後に画面が白い・見た目が崩れる・一部が動かない（手元の開発サーバーでは動く） | CSP が読み込みを止めている。インラインの script・style や外部の資源を足した、または依存の更新でライブラリが `<style>` の差し込みや `eval` の類を始めた | 本番のコンソールの「Refused to load / execute / apply … because it violates the following Content Security Policy directive: "…"」。止められた指示（`script-src` など）と読み込み先が書かれている | まず前の正常なデプロイへロールバックする（[01 運用手順](01_operations_runbook.md) の 3）。そのうえで、CSP を緩めずに済むようコードを直す。どうしても要るときは ADR-014 を見直してから `_headers` を変える（01 の 2-D） |
 
 ## 2. 開発時の症状
 
@@ -34,6 +35,7 @@
 | Dependency vulnerability audit | 依存に高深刻度の脆弱性 | `npm audit` で該当パッケージを確かめ、更新を判断する（01 の 2-B） |
 | Unit tests / Typecheck / Build | コードの不具合 | 手元で同じコマンドを実行して直す |
 | Verify no public source maps | `dist/` に `.map` が出た | `vite.config.ts` の `build.sourcemap: false` を確かめる |
+| Verify security headers file in dist | ビルドの出力に `_headers` が無い、または CSP の行が無い | `public/_headers` があるか、CSP の行が「2 文字の字下げ＋`Content-Security-Policy: `」で始まっているかを確かめる（ADR-014） |
 | （警告）Annotations に「Node.js XX is deprecated … being forced to run on Node.js YY」 | CI のアクションが、サポートの終わる版の Node.js を対象にしている。今は新しい版で無理に動かされているだけで、いつ動かなくなってもおかしくない | 失敗する前に、そのアクションを新しいメジャー版へ上げる（[01 運用手順](01_operations_runbook.md) の 2-C） |
 
 ## 4. 公開（Cloudflare Pages）の症状

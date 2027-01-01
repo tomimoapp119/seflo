@@ -1,0 +1,24 @@
+# Seflo のレスポンスヘッダー（Cloudflare Pages が、静的ファイルの応答に付ける：ADR-014）
+#
+# なんのため:
+# - Content-Security-Policy：読み込みを、同じ置き場所（seflo.pages.dev）のファイルだけに絞る。
+#   万一、悪意ある文字列が画面に紛れ込んでも（XSS）、外のスクリプトを動かせない。依存ライブラリがよそへ通信しようとしても、ブラウザが止める（ADR-001 の外部通信ゼロを、ブラウザが強制する）。
+#   connect-src 'self' は、古いブラウザ向けに Vite が同じ置き場所のファイルを先読みする処理のため。
+#   frame-ancestors 'none' は、ほかのサイトが Seflo を枠（iframe）に入れて押させる手口（クリックジャッキング）を止める。
+# - X-Frame-Options：frame-ancestors を知らない古いブラウザでも、枠への埋め込みを止める。
+# - X-Content-Type-Options：ファイルの種類をブラウザに推測させない（Cloudflare の既定に頼らず明示する）。
+# - Referrer-Policy：よそへ移るときに、どこから来たかを伝えない。
+# - Permissions-Policy：使わない機能（カメラ・マイク・位置情報・支払い・USB）を閉じておく。
+# - NEL：Cloudflare が付ける「読み込みに失敗したら Cloudflare へ報告して」という頼みを、max_age 0 で取り消す。効いたかは、公開後に応答ヘッダーで確かめる。
+#
+# 注意:
+# - インラインの script・style や、外部のスクリプト・スタイル・画像・フォントを足すと、CSP が止める。足す前に ADR-014 を見直す。
+# - 開発サーバー（npm run dev）と npm run preview には効かない。変えたら、このヘッダーを付けて配信して確かめる（01 運用手順）。
+# - Cloudflare の上限は、規則 100 件・1 行 2,000 文字。tests/config/securityHeaders.test.ts が検査する。
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  NEL: {"max_age":0}

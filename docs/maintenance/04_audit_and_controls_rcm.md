@@ -1,7 +1,7 @@
 # 04. 監査統制マトリクス（RCM：Seflo）
 
 - **対象プロジェクト**：`Seflo`（完全静的サイト。Firebase / GCP プロジェクトは持たない）
-- **最終レビュー日**：2026-12-31 / **責任者**：開発者（個人）
+- **最終レビュー日**：2027-01-01 / **責任者**：開発者（個人）
 - **現在のステージ**：Stage 2（外部公開。公開前ゲートは 2027-01-01 にすべて完了：[DEPLOYMENT_CHECKLIST](../../DEPLOYMENT_CHECKLIST.md)）
 - **ステータス凡例**：`実装済` / `一部実装済` / `本番公開前対応` / `対象外（理由記載）`
 
@@ -27,9 +27,10 @@
 | **ITAC-01** | 入力の検証 | 壊れた・不正なシナリオや保存データでの誤動作・クラッシュ | シナリオ JSON と進捗データを型の付いていない値として受け取り、Zod で検証（形・相互参照・文字数・件数・大きさの上限、偽メールの見本は例示用のドメインだけ：ADR-011）。違反時はフォールバック画面または初期状態 | `src/schemas/scenario.ts`・`src/data/loadScenarios.ts`・`src/data/progressStorage.ts` | スキーマ・読み込み・進捗の単体テスト | `実装済` |
 | **ITAC-02** | 判定の正しさ | 正解がコードに書き込まれ、データと食い違う | 勝敗・演出・防げた理由を出すかは、シナリオの `correctDefenseId`・`blockedBy` だけから計算し、状態に保存しない。防げた理由は成功したときだけ出し、誤答で答えを見せない（ADR-003 / ADR-007 / ADR-012） | `src/domain/scenarioPlayer.ts`・`src/components/stage/stageStatus.ts` | 再生ロジック・状態と演出の規則の単体テスト | `実装済` |
 | **ITAC-03** | 例外の扱い | 例外で白い画面になる、原因が分からない | ErrorBoundary・`window` の `error` / `unhandledrejection`・読み込み処理の try/catch の3層で捕捉し、フォールバック画面と構造化ログを出す（ADR-010） | `src/main.tsx`・`src/components/errors/`・`src/utils/errorReporting.ts` | 単体テスト、ブラウザでの確認（2026-12-31） | `実装済` |
-| **ITAC-04** | XSS 対策 | シナリオ由来の文字列による XSS | React の標準エスケープで描画し、`dangerouslySetInnerHTML` を使わない | 全コンポーネント | 画面のテスト（HTML として解釈しないこと） | `実装済` |
+| **ITAC-04** | XSS 対策 | シナリオ由来の文字列による XSS | (1) React の標準エスケープで描画し、`dangerouslySetInnerHTML` を使わない (2) 2層目として、CSP で読み込みを同じ置き場所だけに絞り、インラインの script・style・`eval` の類を許さない（ADR-014） | 全コンポーネント・`public/_headers` | 画面のテスト（HTML として解釈しないこと）・`tests/config/securityHeaders.test.ts`・CI の `Verify security headers file in dist`・ヘッダーを付けた通し操作で違反 0 件（2027-01-01） | `実装済` |
 | **ITAC-05** | 認証・課金・DB アクセス | — | 認証・課金・データベースを持たない | — | — | `対象外` |
-| **ITAC-06** | 外部通信 | SSRF・意図しない外部送信 | 外部へ通信しない。Webフォント・CDN・解析も使わない | ADR-001 | 本番ビルドの通し操作で外部への通信 0 件（2026-12-31） | `実装済` |
+| **ITAC-06** | 外部通信 | SSRF・意図しない外部送信 | 外部へ通信しない。Webフォント・CDN・解析も使わない。CSP（`connect-src 'self'` など）で、外部への通信をブラウザにも止めさせる。配信元が付ける NEL（読み込みの失敗を Cloudflare へ報告させる頼み）を取り消す（ADR-014） | ADR-001・ADR-014 | 本番ビルドの通し操作で外部への通信 0 件（2026-12-31・2027-01-01）。外部への `fetch` が CSP で止まることを確認（2027-01-01） | `実装済`（NEL の取り消しの効果は公開後に確認） |
+| **ITAC-09** | 画面の埋め込み | ほかのサイトが Seflo を枠（iframe）に入れ、見た目を重ねて押させる（クリックジャッキング） | CSP の `frame-ancestors 'none'` と `X-Frame-Options: DENY` で、どのサイトの枠にも入れさせない（ADR-014） | `public/_headers` | `tests/config/securityHeaders.test.ts`・別の置き場所から枠で開くと止まることを確認（2027-01-01） | `実装済` |
 | **ITAC-07** | AI の安全性 | — | 生成 AI を使わない | 03 API・AI | — | `対象外` |
 | **ITAC-08** | 広告ポリシー | — | 広告を持たない | 01 事業・料金 | — | `対象外` |
 
