@@ -9,7 +9,7 @@
 # - X-Content-Type-Options：ファイルの種類をブラウザに推測させない（Cloudflare の既定に頼らず明示する）。
 # - Referrer-Policy：よそへ移るときに、どこから来たかを伝えない。
 # - Permissions-Policy：使わない機能（カメラ・マイク・位置情報・支払い・USB）を閉じておく。
-# - NEL：Cloudflare が付ける「読み込みに失敗したら Cloudflare へ報告して」という頼みを、max_age 0 で取り消す。効いたかは、公開後に応答ヘッダーで確かめる。
+# - NEL：Cloudflare が付ける「読み込みに失敗したら Cloudflare へ報告して」という頼みを、max_age 0 で取り消す。2027-01-01 に本番で効いたことを確かめた（Cloudflare の NEL の代わりにこの値だけが付き、Report-To も付かなくなった）。
 #
 # 注意:
 # - インラインの script・style や、外部のスクリプト・スタイル・画像・フォントを足すと、CSP が止める。足す前に ADR-014 を見直す。

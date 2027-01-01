@@ -132,5 +132,10 @@
 ### 確認で見つけて直したこと
 - ページを開くたびに、CSP の違反（`script-src` の eval）が 1 件記録されていた。Zod が「文字列からコードを作る仕組み」を使えるかを試していたためで、画面の動きには影響しない。Zod の `jitless` を有効にして、試しをしないようにした（`src/schemas/zodConfig.ts`）。
 
-### 公開後の確認
-- （公開後に、本番の応答ヘッダー・NEL の取り消しが効いたか・コンソールを確かめて記録する）
+### 公開後の確認（2027-01-01・https://seflo.pages.dev ）
+| 観点 | 結果 |
+|---|---|
+| 応答ヘッダー（`curl -sI`） | ページ・JS のどちらにも、CSP・X-Frame-Options・X-Content-Type-Options・Referrer-Policy・Permissions-Policy が付く |
+| NEL の取り消し | 効いた。Cloudflare の NEL の代わりに `nel: {"max_age":0}` だけが付き、Report-To も付かなくなった |
+| `_headers` が公開されないか | `/_headers` を開くと、ファイルではなく通常のページ（`index.html`）が返る |
+| 本番の通し操作（ヘッドレス Chrome 159、PC・スマホ） | 手元と同じ 45 項目すべて合格。CSP の違反・コンソールのエラー・外部への通信はどれも 0 件。ほかの置き場所のページから枠で開くと止まる |
