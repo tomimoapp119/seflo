@@ -78,3 +78,12 @@ jobs:
             echo "ERROR: Public .map files found in dist/"
             exit 1
           fi
+
+      # レスポンスヘッダー（CSP など：ADR-014）は、ビルドの出力の直下に _headers があるときだけ Cloudflare Pages が付ける。
+      # public/ から外れるなどして出力に無いと、本番で CSP が付かないまま公開されるため、ここで止める
+      - name: Verify security headers file in dist
+        run: |
+          if [ ! -f dist/_headers ] || ! grep -q '^  Content-Security-Policy: ' dist/_headers; then
+            echo "ERROR: dist/_headers with Content-Security-Policy not found"
+            exit 1
+          fi

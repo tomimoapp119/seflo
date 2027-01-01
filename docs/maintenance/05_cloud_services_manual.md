@@ -24,6 +24,8 @@
 - **見る場所**：管理画面のプロジェクトのデプロイ一覧で、成功・失敗と、公開中の版を見る。
 - **困ったとき**：新しい版で問題が出たら、デプロイ一覧から前の正常な版へ戻す（[01 運用手順](01_operations_runbook.md) の 3）。
 - **守ること**：アカウントの二要素認証を有効にする。作業ブランチのプレビュー用ビルドは止め、無料枠（ビルド月500回）に収める。
+- **レスポンスヘッダー**：`public/_headers` に書いたヘッダー（CSP など）を、Cloudflare が静的ファイルの応答に付ける。管理画面での設定は要らない（ADR-014）。上限は規則 100 件・1 行 2,000 文字。Pages Functions（今は使っていない）の応答には付かない。
+- **Cloudflare が既定で付けるヘッダー**（2027-01-01 に本番の応答で確認）：`x-content-type-options: nosniff`・`referrer-policy`・`access-control-allow-origin: *`・NEL と Report-To。NEL は、ページの読み込みに失敗したとき、利用者のブラウザから Cloudflare へ報告を送らせる頼み（成功したときは送らない設定）。Seflo は `_headers` で取り消している（効いたかは、公開後に応答ヘッダーで確かめる）。
 - **ほかのアプリと共有**：Cloudflare のアカウントと GitHub との連携は、ほかのアプリと共通。ビルドの順番待ち・無料枠・連携の一覧・権限がほかのアプリの影響を受ける（[06 コスト内訳](06_cost_breakdown_and_unit_economics.md) の 3・[08 権限と引き継ぎ](08_access_and_handover_checklist.md)）。
 
 ## 4. 鍵・秘密情報

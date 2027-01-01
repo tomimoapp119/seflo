@@ -11,6 +11,7 @@
   ├─ 学習の進捗 … localStorage（seflo_progress_v1）
   └─ エラーの記録 … コンソールだけ
 外部への通信：なし（サーバー・DB・認証・解析・監視サービスを持たない：ADR-001 / ADR-002）
+配信の設定：public/_headers … CSP などのレスポンスヘッダー。外部の読み込み・通信・枠への埋め込みをブラウザに止めさせる（ADR-014）
 ```
 
 ## 2. アプリ内の層と責務
@@ -20,7 +21,7 @@
 | 入口 | `src/main.tsx` | 例外の捕捉の登録・ErrorBoundary・描画 | 例外は3層で捕捉（ADR-010） |
 | ルート | `src/App.tsx` | シナリオの読み込み結果で、学習画面かエラー画面を出す | — |
 | シナリオデータ | `src/data/scenarios/*.json`・`src/data/loadScenarios.ts` | 同梱 JSON を集めて検証する | 型の付いていない値として受け取り Zod で検証（ADR-003） |
-| スキーマ | `src/schemas/scenario.ts` | シナリオの形・相互チェック・SVG がある値の一覧・見本に使えるドメインの検査（`isReservedExampleHost`） | 値を足したら対応表（`registry.ts`）も足す |
+| スキーマ | `src/schemas/scenario.ts`・`src/schemas/zodConfig.ts` | シナリオの形・相互チェック・SVG がある値の一覧・見本に使えるドメインの検査（`isReservedExampleHost`）。Zod の全体の設定（文字列からコードを作らない `jitless`） | 値を足したら対応表（`registry.ts`）も足す。スキーマを作るファイルは先頭で `zodConfig.ts` を読み込む（ADR-014） |
 | 再生ロジック | `src/domain/scenarioPlayer.ts` | フェーズ・ステップの状態遷移（純粋な reducer）、勝敗・解説文・防げた理由を出すパーツのセレクター | タイマーを持たない。勝敗は保存せず計算（ADR-004 / ADR-007） |
 | フック | `src/hooks/useScenarioPlayer.ts`・`useProgress.ts`・`useMediaQuery.ts`・`usePlayerKeyboard.ts` | 自動再生のタイマー、進捗の読み書き、画面幅・動きの設定、キー操作 | `useScenarioPlayer` はタイマーだけ（ADR-004） |
 | 進捗 | `src/data/progressStorage.ts` | `localStorage` の読み書きと検証 | 例外を投げない。保存値をログに出さない（ADR-010） |
@@ -32,6 +33,7 @@
 | イラスト | `src/components/icons/` | SVG（`IconFrame` で包む）、パレット、名前→SVG の対応表（ノード・防御パーツ・アセット・しぐさの吹き出し `GESTURE_VISUALS`） | 色は `PALETTE` だけ。線幅 2.5〜3（ADR-008） |
 | エラー | `src/components/errors/`・`src/utils/errorReporting.ts`・`src/utils/logger.ts` | フォールバック画面、例外の要約と記録、構造化ログ | 外部へ送らない。データ本文を出さない |
 | 開発用 | `src/components/dev/IconGallery.tsx` | イラスト見本（`/#icons`） | 本番ビルドに含めない |
+| 配信の設定 | `public/_headers` | CSP などのレスポンスヘッダー（Cloudflare Pages が静的ファイルの応答に付ける） | インラインの script・style や外部の資源を足さない（ADR-014） |
 
 ## 3. データの流れ（1回の検証）
 
@@ -54,4 +56,5 @@ state ＋ 着いたか（Motion の onAnimationComplete）─▶ getStageStatuse
 | `components/icons.test.tsx` | SVG の統一ルール（viewBox・線幅・パレット）、ファビコンとロゴの一致、しぐさの吹き出し（しっぽの向き・入力の動き・動きを減らす設定） |
 | `data/progressStorage.test.ts`・`hooks/useProgress.test.tsx` | 進捗の検証・破損データ・保存できない環境・別タブとの合流 |
 | `utils/*.test.ts`・`components/errors/*.test.tsx` | ログの切り詰め、例外の捕捉、エラー画面・ErrorBoundary |
+| `config/securityHeaders.test.ts` | `_headers` の書式と上限、CSP が緩んでいないこと、`index.html` にインラインの script・style が無いこと |
 | `app/App.test.tsx` | 画面の通し操作（3フェーズ・持ち出しのステップ・しぐさの吹き出し・ポップアップ・キー操作・横並び／縦並び・動きを減らす・バッジ・エラー画面） |

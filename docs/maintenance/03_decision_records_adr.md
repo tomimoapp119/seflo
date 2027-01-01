@@ -359,3 +359,46 @@
   - 1.5x で入力が読み取れないと分かったとき：`GESTURE_PRELUDE_SHARE` を見直す。
   - ノードが密集するなど、吹き出しが収まる側が無いシナリオを足すとき：位置の規則（最初の候補の側に置く）を見直す。
   - 入力以外のしぐさ（添付ファイルを開く・電話で答えるなど）を見せたくなったとき：`GESTURE_TYPES` と `GESTURE_VISUALS` に足す。中継型のフィッシング（Issue #6）で入力の吹き出しを使うときは、このシナリオと見た目をそろえる。
+
+---
+
+## ADR-014：レスポンスヘッダーで厳しい CSP を付け、読み込みを同じ置き場所だけに絞る
+
+- **日付**：2027-01-01
+- **ステータス**：採用済（Accepted）
+- **背景（Context）**：
+  - XSS への守りは、React の標準エスケープと `dangerouslySetInnerHTML` の禁止（ITAC-04）の 1 層だけだった。依存ライブラリの不具合や将来の変更の誤りでこの層が破られたときの備えが無かった。
+  - 外部通信ゼロ（ADR-001）は、約束と、本番の通し操作での確認だけで守っていた。ブラウザが強制する仕組みは無かった。
+  - 枠（iframe）への埋め込みを止めるヘッダーが無く、ほかのサイトが Seflo を枠に入れて表示できた（クリックジャッキング：枠の上に別の見た目を重ね、利用者に押させる手口）。
+  - 本番の応答を読むと、Cloudflare が既定で付けていたのは `x-content-type-options: nosniff`・`referrer-policy: strict-origin-when-cross-origin`・`access-control-allow-origin: *`・NEL と Report-To だった（2027-01-01）。NEL は、ページの読み込みに失敗したとき、利用者のブラウザから Cloudflare へ報告を送らせる頼み（成功したときは送らない設定）。
+  - Cloudflare Pages は、ビルドの出力の直下に置いた `_headers` の内容を、静的ファイルの応答に付ける（公式文書：規則 100 件・1 行 2,000 文字まで。`_headers` 自身は公開されない。Pages Functions の応答には付かない）。
+- **決定（Decision）**：
+  - **`public/_headers` で、すべてのページに次のヘッダーを付ける**（Vite がビルドの出力へそのまま写す）。
+    - `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+    - `X-Frame-Options: DENY`（`frame-ancestors` を知らない古いブラウザ向け）
+    - `X-Content-Type-Options: nosniff`（既定に頼らず明示する）
+    - `Referrer-Policy: no-referrer`
+    - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`
+    - `NEL: {"max_age":0}`（報告の頼みを取り消す。ユーザーの判断：2027-01-01。公式文書は「`_headers` は Cloudflare が普段送るものを上書きする」とするが、NEL に効くかは書かれていないため、公開後に応答ヘッダーで確かめる）
+  - **`'unsafe-inline'` を使わない**。本番ビルドの HTML にはインラインの script・style が無い。React と Motion は要素の style を JS の CSSOM（`element.style`）で書き込み、これは CSP の対象外。手元の確認で、インラインの script・`<style>` 要素・`setAttribute` の style 属性・外部への `fetch` は止まり、CSSOM の書き込みは効くことを確かめた。`connect-src 'self'` は、古いブラウザ向けに Vite が同じ置き場所のファイルを `fetch` で先読みする処理のため。
+  - **Zod の `jitless` を有効にする**（`src/schemas/zodConfig.ts`）。Zod 4 は、オブジェクトのスキーマを作るときに「文字列からコードを作る仕組み」（`new Function`）が使えるかを試す。CSP の下ではこの試しが止められ、動作は変わらないが違反として記録される（手元の確認で、ページを開くたびに 1 件出た）。スキーマを作る前に設定するため、スキーマを定義するファイルの先頭で読み込む。検証の結果は同じで、データが小さいため速さの差も無い。
+  - **守りを保つ仕組み**：`tests/config/securityHeaders.test.ts`（書式と上限・CSP の値・`index.html` にインラインの script・style が無いこと）と、CI の `Verify security headers file in dist`（ビルドの出力に `_headers` があること）。Zod の設定もテストで確かめる。
+  - **確かめ方**：開発サーバーと `npm run preview` にはヘッダーが付かない。そのため手元では、`_headers` を付けて `dist/` を配信する使い捨てのサーバー（リポジトリに含めない）とヘッドレス Chrome で、通し操作の違反が 0 件かを確かめる。公開後に本番の応答ヘッダーとコンソールを確かめ、問題があればロールバックする（01 運用手順の 3）。
+- **検討した代替案（Alternatives Considered）**：
+  - *HTML の `<meta>` で CSP を書く*：`frame-ancestors` が効かない（仕様で `<meta>` では無視される）ため不採用。
+  - *`style-src` に `'unsafe-inline'` を許す*：今は要らず、守りが弱くなるため不採用。
+  - *違反の報告先（`report-to`）を持つ*：受け取るサーバーと外部への通信が要り、ADR-001・ADR-002 に反するため不採用。
+  - *まず報告だけのモード（`Content-Security-Policy-Report-Only`）で試す*：報告先が無く、プレビューのデプロイも止めている（Preview branch：None）ため、確かめる手段にならない。手元でヘッダーを付けた確認で代えた。
+  - *プレビューのデプロイを一時的に有効にして試す*：管理画面の操作が増え、戻し忘れのおそれがあるため不採用。
+  - *Trusted Types（`require-trusted-types-for`）*：`innerHTML` などを使っておらず、得るものが少ないため見送った。
+  - *`Cross-Origin-Opener-Policy`*：ログインも、開いた窓とのやりとりも無く、得るものが少ないため見送った。
+  - *`access-control-allow-origin: *`（Cloudflare の既定）を消す*：公開の静的ファイルで、ログインの情報も無く、消しても守りが増えないため変えない。
+- **影響とトレードオフ（Consequences）**：
+  - メリット：XSS が起きても、外のスクリプトは動かず、外部への通信もブラウザが止める（外部通信ゼロを、ブラウザが強制する）。クリックジャッキングを止める。ただし CSP は、1 層目（React のエスケープ）が破られたときの備えで、入力の誤りそのものを防ぐものではない。
+  - デメリット：インラインの script・style や、外部の画像・フォント・スクリプトを足すと動かなくなる（足す前にこの ADR を見直す）。依存の更新で、ライブラリが `<style>` の差し込みや `eval` の類を始めると、画面の一部が動かなくなりうる（01 運用手順の 2-B で確かめる）。ヘッダーは開発サーバーでは付かないため、手元の確認に一手間かかる。
+  - セキュリティ・監査・法務への影響：外部送信は増えない（NEL を取り消せれば、失敗時の報告も無くなる）。
+- **再評価トリガー（Revisit Trigger）**：
+  - 依存の更新の後などに、コンソールに「Refused to …」（CSP の違反）が出たとき：原因のライブラリを確かめ、コードで避けるか、この ADR を見直して `_headers` を変える（02 トラブル対応）。
+  - 外部の資源（フォント・画像・解析など）を使いたくなったとき：ADR-001 とあわせて見直す。
+  - NEL の取り消しが効かないと分かったとき：配信元が付けるものとして、05 クラウド保守と specs/02 に書く。
+  - Pages Functions を使うとき：`_headers` は Functions の応答に付かないため、Functions の中で同じヘッダーを付ける。

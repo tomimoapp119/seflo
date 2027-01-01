@@ -1,3 +1,5 @@
+// スキーマを作る前に Zod の設定（文字列からコードを作らない：ADR-014）を済ませるため、最初に読み込む
+import './zodConfig.ts';
 import { z } from 'zod';
 
 /**
