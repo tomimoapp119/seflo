@@ -12,6 +12,7 @@ import {
   createPhishingInputWith,
   multiSlotScenario,
   phishingScenario,
+  recoveryScenario,
   toScenario,
 } from '../../fixtures/scenarioFixtures.ts';
 
@@ -22,7 +23,8 @@ import {
  *       被害は積み重なる / ブロックで守られる・阻止される / すり抜けでスロットが突破される / 複数スロット /
  *       着いた瞬間の演出（ADR-010：出す場所・輪が必ず1つ以上あること）/ 持ち出しのステップ /
  *       ステップの初めのしぐさ（ADR-013：出すステップ・出さない場面）/
- *       攻撃する側のノード（偽サイト：攻撃者と同じ規則。ADR-016）
+ *       攻撃する側のノード（偽サイト：攻撃者と同じ規則。ADR-016）/
+ *       復旧のステップ（ADR-020：届いた先が元に戻る・緑の輪・守れたときに再生しない攻撃のステップを混ぜない）
  */
 
 const scenario = phishingScenario();
@@ -370,6 +372,91 @@ describe('届いても被害にしないステップ（harmOnArrival: false：AD
     expect(getStageStatuses(harmless, run(harmless, [NEXT]), 'arrived').nodes.employee).toBe('danger');
     // 印の無い元のシナリオでは、ステップ1で社員のPCが被害になる
     expect(getStageStatuses(scenario, afterFirst, 'arrived').nodes.employee).toBe('danger');
+  });
+});
+
+describe('復旧のステップ（recovery：ADR-020）', () => {
+  /**
+   * 同梱の6つ目のシナリオ（ランサムウェア）
+   * 攻撃の流れ：1 攻撃者 → VPN機器 / 2 ファイルサーバー → 攻撃者（持ち出し。届いても被害にしない）/
+   * 3 攻撃者 → ファイルサーバー（暗号化）/ 4 ファイルサーバー → バックアップ（勝敗を決める）/ 5 攻撃者 → ファイルサーバー（脅迫文）
+   * 守れたとき：1〜4 と 6（バックアップ → ファイルサーバー：元に戻す）
+   */
+  const ransomware = (() => {
+    const found = loadBundledScenarios().scenarios.find((item) => item.id === 'ransomware-offline-backup');
+    if (!found) throw new Error('同梱のシナリオ ransomware-offline-backup がありません');
+    return found;
+  })();
+  const OFFLINE = { backup_gate: 'offline_backup' };
+
+  it('攻撃フェーズ：持ち出し（2つ目）ではファイルサーバーの見た目を変えず、暗号化（3つ目）で被害になる', () => {
+    expect(getStageStatuses(ransomware, createInitialPlayerState(), 'arrived').nodes).toEqual({
+      attacker: 'danger',
+      file_server: 'normal',
+      vpn: 'danger',
+      backup: 'normal',
+    });
+    const exfiltrated = run(ransomware, [NEXT]);
+    expect(getStageStatuses(ransomware, exfiltrated, 'arrived').nodes.file_server).toBe('normal');
+    expect(getStepImpact(ransomware, exfiltrated, 'arrived')).toBeNull();
+    const encrypted = run(ransomware, [NEXT, NEXT]);
+    expect(getStageStatuses(ransomware, encrypted, 'arrived').nodes.file_server).toBe('danger');
+    expect(getStepImpact(ransomware, encrypted, 'arrived')?.rings).toEqual([
+      { kind: 'damaged', target: { type: 'node', id: 'file_server' } },
+    ]);
+  });
+
+  it('守れたとき：止めた場面ではファイルサーバーは被害のまま、元に戻した後は守られた。VPN機器は被害のまま残る', () => {
+    const blocked = verifyAt(ransomware, OFFLINE, 3);
+    expect(getStageStatuses(ransomware, blocked, 'arrived')).toEqual({
+      nodes: { attacker: 'protected', file_server: 'danger', vpn: 'danger', backup: 'protected' },
+      slots: { backup_gate: 'protected' },
+      asset: 'protected',
+    });
+    const restored = verifyAt(ransomware, OFFLINE, 4);
+    expect(restored.stepIndex).toBe(5);
+    // 着くまでは、まだ戻っていない
+    expect(getStageStatuses(ransomware, restored, 'moving').nodes.file_server).toBe('danger');
+    expect(getStageStatuses(ransomware, restored, 'arrived')).toEqual({
+      nodes: { attacker: 'protected', file_server: 'protected', vpn: 'danger', backup: 'protected' },
+      slots: { backup_gate: 'protected' },
+      asset: 'normal',
+    });
+  });
+
+  it('元に戻した瞬間は、届いた先から緑の輪（元に戻った）を出し、何も揺らさない', () => {
+    expect(getStepImpact(ransomware, verifyAt(ransomware, OFFLINE, 4), 'arrived')).toEqual({
+      shakenNodeIds: [],
+      bouncedSlotIds: [],
+      shakenSlotIds: [],
+      rings: [{ kind: 'restored', target: { type: 'node', id: 'file_server' } }],
+    });
+    expect(getStepImpact(ransomware, verifyAt(ransomware, OFFLINE, 4), 'moving')).toBeNull();
+  });
+
+  it('防げなかったとき：復旧のステップは再生せず、脅迫文（5つ目）までで、ファイルサーバーもバックアップも被害のまま', () => {
+    const end = verifyAt(ransomware, { backup_gate: 'daily_backup' }, 4);
+    expect(end.stepIndex).toBe(4);
+    expect(getStageStatuses(ransomware, end, 'arrived')).toEqual({
+      nodes: { attacker: 'danger', file_server: 'danger', vpn: 'danger', backup: 'danger' },
+      slots: { backup_gate: 'danger' },
+      asset: 'normal',
+    });
+  });
+
+  it('どのステップで元に戻すかはデータ（steps[].recovery）だけで決まる（ほかのシナリオでも同じ規則）', () => {
+    // フィッシングのシナリオに「サーバー → 社員のPC」で元に戻すステップを足したもの。社員のPCは2つ目で被害になっている
+    const recovery = recoveryScenario();
+    const restored = verifyAt(recovery, { auth_gate: 'mfa' }, 3);
+    expect(restored.stepIndex).toBe(4);
+    expect(getStageStatuses(recovery, restored, 'arrived').nodes).toEqual({
+      attacker: 'protected',
+      employee: 'protected',
+      server: 'protected',
+    });
+    expect(getStepImpact(recovery, restored, 'arrived')?.rings).toEqual([
+      { kind: 'restored', target: { type: 'node', id: 'employee' } },
+    ]);
   });
 });
 

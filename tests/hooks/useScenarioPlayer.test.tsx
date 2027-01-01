@@ -2,12 +2,13 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackSpeed } from '../../src/domain/scenarioPlayer.ts';
 import { useScenarioPlayer } from '../../src/hooks/useScenarioPlayer.ts';
-import { phishingScenario } from '../fixtures/scenarioFixtures.ts';
+import { phishingScenario, recoveryScenario } from '../fixtures/scenarioFixtures.ts';
 
 /**
  * useScenarioPlayer（タイマー部分）のテスト
  *
- * 観点: 自動再生の間隔 / 速度の反映 / 最終ステップでの停止 / 割り込み後に勝手に進まない / 後片付け / 不正な入力のログ
+ * 観点: 自動再生の間隔 / 速度の反映 / 最終ステップでの停止 / 割り込み後に勝手に進まない / 後片付け / 不正な入力のログ /
+ *       復旧のステップへ進む自動再生と、ステップの表示（ADR-020）
  * 状態遷移そのものの網羅は reducer のテスト（tests/domain/scenarioPlayer.test.ts）で行う
  */
 
@@ -76,6 +77,29 @@ describe('useScenarioPlayer：自動再生', () => {
     expect(vi.getTimerCount()).toBe(1);
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('useScenarioPlayer：復旧のステップ（ADR-020）', () => {
+  it('守れた検証では、止めたステップの次に復旧のステップへ進み、ステップの表示は一覧の中の位置になる', () => {
+    const { result } = renderHook(() => useScenarioPlayer(recoveryScenario()));
+    expect(result.current.derived).toMatchObject({ stepNumber: 1, totalSteps: 4 });
+    act(() => {
+      for (let count = 0; count < 3; count += 1) result.current.actions.next();
+    });
+    act(() => result.current.actions.goToDefend());
+    act(() => result.current.actions.selectDefense('auth_gate', 'mfa'));
+    act(() => result.current.actions.startVerify());
+    // タイマーはステップごとに張り直すため、1ステップずつ進める
+    act(() => vi.advanceTimersByTime(2400));
+    act(() => vi.advanceTimersByTime(2400));
+    expect(result.current.state).toMatchObject({ stepIndex: 2, isPlaying: true });
+    expect(result.current.derived.verifyResult).toBeNull();
+    act(() => vi.advanceTimersByTime(2400));
+    // 4つ目（守れたときは再生しない攻撃のステップ）を飛ばし、5つ目（元に戻す）で止まる
+    expect(result.current.state).toMatchObject({ stepIndex: 4, isPlaying: false });
+    expect(result.current.derived).toMatchObject({ stepNumber: 4, totalSteps: 4, canGoNext: false });
+    expect(result.current.derived.verifyResult?.outcome).toBe('protected');
   });
 });
 

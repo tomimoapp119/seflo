@@ -141,9 +141,10 @@ export function MainScreen({
   };
 
   // 手口のふりかえり（scenario.lure）。攻撃フェーズの最後のステップの演出が終わった時点で初めて出し、
-  // 以降は攻撃フェーズにいる間ずっと出す（見直すたびに出たり消えたりさせない）。防御配置・検証では出さない
+  // 以降は攻撃フェーズにいる間ずっと出す（見直すたびに出たり消えたりさせない）。防御配置・検証では出さない。
+  // 最後のステップは、攻撃フェーズで再生できる最後のステップ（復旧のステップを除いた攻撃の流れの最後：ADR-020）
   const [hasRevealedLure, setHasRevealedLure] = useState(false);
-  const isLureMoment = state.phase === 'attack' && state.stepIndex === scenario.steps.length - 1 && hasSettled;
+  const isLureMoment = state.phase === 'attack' && state.stepIndex === derived.lastPlayableIndex && hasSettled;
   if (!hasRevealedLure && isLureMoment) setHasRevealedLure(true);
   const showLure = scenario.lure !== undefined && state.phase === 'attack' && hasRevealedLure;
 
@@ -265,7 +266,7 @@ export function MainScreen({
       {state.phase !== 'defend' && (
         <ControlBar
           caption={hasStarted ? (derived.caption ?? '') : IDLE_CAPTION}
-          stepNumber={state.stepIndex + 1}
+          stepNumber={derived.stepNumber}
           totalSteps={derived.totalSteps}
           isPlaying={state.isPlaying}
           speed={state.speed}

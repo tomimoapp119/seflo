@@ -248,11 +248,28 @@ export function nearestT(path: StagePath, anchor: StagePoint, metrics: StageMetr
   return bestT;
 }
 
+/**
+ * 防御配置フェーズで、スロットの横に出す「防御スロット」の名札の置き場所（スロットから見た向き：ADR-020）
+ * - below / above：スロットの下・上の中央 ／ below-right・above-right：下・上に置き、左端をスロットの左端にそろえて右へ伸ばす
+ * - below-left・above-left：右端をスロットの右端にそろえて左へ伸ばす ／ right / left：スロットの右・左の中央
+ */
+export type SlotTagPlacement =
+  | 'below'
+  | 'below-right'
+  | 'below-left'
+  | 'above'
+  | 'above-right'
+  | 'above-left'
+  | 'right'
+  | 'left';
+
 export interface SlotLayout {
   /** スロットの中心 */
   readonly point: StagePoint;
   /** スロットが守る通信の経路（防御配置フェーズで「攻撃がここを通る」目安として薄く描く） */
   readonly guide: StagePath;
+  /** 「防御スロット」の名札の置き場所（ADR-020） */
+  readonly tag: SlotTagPlacement;
 }
 
 export interface StageLayout {
@@ -262,6 +279,164 @@ export interface StageLayout {
   /** ステップごとの通信の経路（steps と同じ順） */
   readonly paths: readonly StagePath[];
   readonly slots: Readonly<Record<string, SlotLayout>>;
+}
+
+/**
+ * 画面の幅で縮まない文字（名札・ノードの名前）の見積もり（px。2027-01-01 にブラウザで測った値：ADR-020）
+ *
+ * 設計意図:
+ * - ノード・スロットはステージの幅に対する割合で大きさが決まるが、文字は px のまま。ステージが狭いほど、文字が相対的に大きくなる
+ * - そこで、一番狭いステージ（縦並び：360px の画面で 310px、横並び：768px の画面で 702px）で見積もる。
+ *   広いステージでは、名札はスロットの同じ縁から、より小さく伸びるだけなので、狭い幅で重ならなければ広い幅でも重ならない
+ * - ステージの余白や文字の大きさ（DefenseSlot・StageNode のクラス）を変えたら、この値もブラウザで測り直す
+ */
+export const TEXT_ESTIMATES = {
+  /** 一番狭いステージの幅 */
+  narrowestStagePx: { vertical: 310, horizontal: 702 },
+  /** 「防御スロット」の名札（text-xs の6文字＋左右の余白 px-1.5）と、スロットとの間（mt-2 など） */
+  slotTag: { width: 84, height: 16, gap: 8 },
+  /** ノードの名前の文字の大きさ（text-xs・md:text-sm）と行の高さ。横並びは md 以上の幅だけで使う */
+  labelFontPx: { vertical: 12, horizontal: 14 },
+  labelLineHeightPx: { vertical: 16, horizontal: 20 },
+  /** ノードの名前の余白（左右 px-2・上下 py-0.5）、絵との間（mt-0.5）、1行の幅の上限（max-w-40） */
+  labelPaddingPx: { x: 16, y: 4 },
+  labelGapPx: 2,
+  labelMaxWidthPx: 160,
+  /** 名札と、ほかの要素との間に最低限あける幅 */
+  clearancePx: 2,
+  /** 防御配置フェーズのスロットの光の縁（-inset-2）。ほかのスロットの名札がかからないようにする */
+  slotGlowPx: 8,
+} as const;
+
+/** 見た目の座標の四角形（左上と右下） */
+export interface UnitBox {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** 一番狭いステージで、1px が見た目の座標でいくつになるか */
+function unitsPerPx(layoutMetrics: StageMetrics, orientation: StageOrientation): number {
+  return (100 * layoutMetrics.aspect.width) / TEXT_ESTIMATES.narrowestStagePx[orientation];
+}
+
+/** 文字列のおおよその幅（文字の大きさに対する倍率）。全角は 1、半角（英数字・記号・空白）は 0.65 で見積もる */
+function estimateTextEm(text: string): number {
+  return [...text].reduce((sum, char) => sum + (/[\x20-\x7e]/.test(char) ? 0.65 : 1), 0);
+}
+
+/**
+ * ノードの下の名前の四角形（一番狭いステージでの見積もり：見た目の座標）
+ * 1行の幅の上限を超える名前は折り返すため、行を増やして見積もる
+ */
+export function estimateNodeLabelBox(
+  point: StagePoint,
+  label: string,
+  metrics: StageMetrics,
+  orientation: StageOrientation,
+): UnitBox {
+  const k = unitsPerPx(metrics, orientation);
+  const fontPx = TEXT_ESTIMATES.labelFontPx[orientation];
+  const textPx = estimateTextEm(label) * fontPx;
+  const lines = Math.max(1, Math.ceil(textPx / (TEXT_ESTIMATES.labelMaxWidthPx - TEXT_ESTIMATES.labelPaddingPx.x)));
+  const widthPx = Math.min(textPx + TEXT_ESTIMATES.labelPaddingPx.x, TEXT_ESTIMATES.labelMaxWidthPx);
+  const heightPx = lines * TEXT_ESTIMATES.labelLineHeightPx[orientation] + TEXT_ESTIMATES.labelPaddingPx.y;
+  const center = toUnits(point, metrics);
+  const top = center.y + radiusInUnits(metrics.nodeSize, metrics) + TEXT_ESTIMATES.labelGapPx * k;
+  return {
+    left: center.x - (widthPx * k) / 2,
+    top,
+    right: center.x + (widthPx * k) / 2,
+    bottom: top + heightPx * k,
+  };
+}
+
+/** 指定の置き場所に出したときの、名札の四角形（一番狭いステージでの見積もり：見た目の座標） */
+export function getSlotTagBox(
+  slotPoint: StagePoint,
+  placement: SlotTagPlacement,
+  metrics: StageMetrics,
+  orientation: StageOrientation,
+): UnitBox {
+  const k = unitsPerPx(metrics, orientation);
+  const width = TEXT_ESTIMATES.slotTag.width * k;
+  const height = TEXT_ESTIMATES.slotTag.height * k;
+  const gap = TEXT_ESTIMATES.slotTag.gap * k;
+  const half = radiusInUnits(metrics.slotSize, metrics);
+  const { x, y } = toUnits(slotPoint, metrics);
+  const [side, align] = placement.split('-') as [string, string | undefined];
+  const boxAt = (left: number, top: number): UnitBox => ({ left, top, right: left + width, bottom: top + height });
+  if (side === 'right') return boxAt(x + half + gap, y - height / 2);
+  if (side === 'left') return boxAt(x - half - gap - width, y - height / 2);
+  const top = side === 'below' ? y + half + gap : y - half - gap - height;
+  if (align === 'right') return boxAt(x - half, top);
+  if (align === 'left') return boxAt(x + half - width, top);
+  return boxAt(x - width / 2, top);
+}
+
+function boxesOverlap(a: UnitBox, b: UnitBox, margin: number): boolean {
+  return a.left < b.right + margin && b.left < a.right + margin && a.top < b.bottom + margin && b.top < a.bottom + margin;
+}
+
+/**
+ * 「防御スロット」の名札の置き場所を選ぶ（ADR-020）
+ *
+ * 設計意図:
+ * - ノードが4つ以上の縦並びなどで、スロットの下に置いた名札が、スロットが守るノードの絵に重なっていた（ADR-018 の再評価トリガー）。
+ *   候補を順に試し、どのノードの絵の枠・名前、ほかのスロット（光の縁まで）にも重ならず、ステージに収まる最初の場所を選ぶ
+ * - はじめの候補は、今までと同じ「下の中央」。次は、スロットが守るノードから離れる向き（ノードより右にあるスロットなら右）を先に試す
+ * - どれも重なる場合は「下の中央」にする（同梱のシナリオでは起きないことを、テストで確かめる）
+ */
+function chooseSlotTag(
+  slotId: string,
+  slotPoint: StagePoint,
+  targetPoint: StagePoint,
+  scenario: Scenario,
+  nodes: Readonly<Record<string, StagePoint>>,
+  slotPoints: Readonly<Record<string, StagePoint>>,
+  metrics: StageMetrics,
+  orientation: StageOrientation,
+): SlotTagPlacement {
+  const k = unitsPerPx(metrics, orientation);
+  const nodeHalf = radiusInUnits(metrics.nodeSize, metrics);
+  const slotHalf = radiusInUnits(metrics.slotSize, metrics) + TEXT_ESTIMATES.slotGlowPx * k;
+  const obstacles: UnitBox[] = [];
+  for (const node of scenario.nodes) {
+    const point = nodes[node.id];
+    if (!point) continue;
+    const center = toUnits(point, metrics);
+    obstacles.push({ left: center.x - nodeHalf, top: center.y - nodeHalf, right: center.x + nodeHalf, bottom: center.y + nodeHalf });
+    obstacles.push(estimateNodeLabelBox(point, node.label, metrics, orientation));
+  }
+  for (const [otherId, point] of Object.entries(slotPoints)) {
+    if (otherId === slotId) continue;
+    const center = toUnits(point, metrics);
+    obstacles.push({ left: center.x - slotHalf, top: center.y - slotHalf, right: center.x + slotHalf, bottom: center.y + slotHalf });
+  }
+
+  const width = 100 * metrics.aspect.width;
+  const height = 100 * metrics.aspect.height;
+  const margin = TEXT_ESTIMATES.clearancePx * k;
+  const away = slotPoint.x >= targetPoint.x ? 'right' : 'left';
+  const toward = away === 'right' ? 'left' : 'right';
+  const candidates: readonly SlotTagPlacement[] = [
+    'below',
+    `below-${away}`,
+    away,
+    'above',
+    `above-${away}`,
+    `below-${toward}`,
+    toward,
+    `above-${toward}`,
+  ];
+  const fits = (box: UnitBox) =>
+    box.left >= 0 &&
+    box.right <= width &&
+    box.top >= 0 &&
+    box.bottom <= height &&
+    obstacles.every((obstacle) => !boxesOverlap(box, obstacle, margin));
+  return candidates.find((candidate) => fits(getSlotTagBox(slotPoint, candidate, metrics, orientation))) ?? 'below';
 }
 
 /**
@@ -277,7 +452,7 @@ export function computeStageLayout(scenario: Scenario, orientation: StageOrienta
 
   const nodeRadius = radiusInUnits(metrics.nodeSize, metrics);
   const slotRadius = radiusInUnits(metrics.slotSize, metrics);
-  const slots: Record<string, SlotLayout> = {};
+  const slotPlaces: Record<string, { point: StagePoint; guide: StagePath }> = {};
   for (const slot of scenario.defenseSlots) {
     const stepIndex = scenario.steps.findIndex(
       (step) => isDefendableStep(step) && step.blockedBy === slot.correctDefenseId,
@@ -291,7 +466,17 @@ export function computeStageLayout(scenario: Scenario, orientation: StageOrienta
         ? stepPath
         : computeArc(step ? positionOf(step.from) : CENTER, target, metrics);
     const t = findTAwayFrom(guide, target, nodeRadius * SLOT_CLEARANCE + slotRadius, metrics, 1, 0.5);
-    slots[slot.id] = { point: pointOnPath(guide, t), guide };
+    slotPlaces[slot.id] = { point: pointOnPath(guide, t), guide };
+  }
+
+  // 名札は、すべてのスロットの位置が決まってから選ぶ（ほかのスロットに重ならないようにするため）
+  const slotPoints = Object.fromEntries(Object.entries(slotPlaces).map(([id, place]) => [id, place.point]));
+  const slots: Record<string, SlotLayout> = {};
+  for (const slot of scenario.defenseSlots) {
+    const place = slotPlaces[slot.id];
+    if (!place) continue;
+    const tag = chooseSlotTag(slot.id, place.point, positionOf(slot.targetNode), scenario, nodes, slotPoints, metrics, orientation);
+    slots[slot.id] = { ...place, tag };
   }
 
   return { orientation, metrics, nodes, paths, slots };

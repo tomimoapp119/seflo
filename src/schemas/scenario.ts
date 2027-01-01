@@ -67,6 +67,9 @@ export const COUNT_LIMITS = {
  * - mail_server：会社のメールサーバー（外から届くメールを受け取り、社員へ配る：ADR-017）
  * - fake_wifi：攻撃者が置いた偽の Wi-Fi（店と同じ名前で待ち受け、通る通信をのぞき見る機器：ADR-018）
  * - web_server：会社が公開している Web サイト（通販サイトなど。入力を受け取り、データベースへの命令文を組み立てる：ADR-019）
+ * - vpn_gateway：社外から社内のネットワークへつなぐ入口の機器（VPN 機器：ADR-020）
+ * - file_server：社員が共有するファイルを置くサーバー（被害のときは、ファイルが暗号化されて開けない姿：ADR-020）
+ * - backup_storage：ファイルの控えを置く保存装置（バックアップ：ADR-020）
  */
 export const NODE_TYPES = [
   'attacker',
@@ -76,6 +79,9 @@ export const NODE_TYPES = [
   'mail_server',
   'fake_wifi',
   'web_server',
+  'vpn_gateway',
+  'file_server',
+  'backup_storage',
 ] as const;
 /**
  * 防御パーツの絵
@@ -85,6 +91,8 @@ export const NODE_TYPES = [
  * - tls_encryption：通信の暗号化（通り道の中の封筒と錠前）
  * - wifi_key：鍵マークの付いた Wi-Fi を選ぶ（電波と錠前：ADR-018）
  * - firewall：ファイアウォール（れんがの壁）／placeholder：命令と入力を分ける（空けた場所のある命令文と、値の箱：ADR-019）
+ * - offline_backup：ネットワークから切り離したバックアップ（線を抜いた保存装置）／daily_backup：毎日のバックアップ
+ *   （保存装置とカレンダー）／cloud_sync：クラウドと同期するフォルダ（フォルダと雲と、行き来する矢印：ADR-020）
  */
 export const DEFENSE_ICONS = [
   'shield_phone',
@@ -97,11 +105,16 @@ export const DEFENSE_ICONS = [
   'wifi_key',
   'firewall',
   'placeholder',
+  'offline_backup',
+  'daily_backup',
+  'cloud_sync',
 ] as const;
 /**
  * アセット（ステップで運ばれるもの）
  * - stolen_session：ログイン済みの通行証（セッション）／payment：振込のお金（ADR-017）
  * - injected_input：記号と命令を混ぜた入力（SQLインジェクション：ADR-019）
+ * - ransomware：ファイルを暗号化して開けなくするプログラム（ランサムウェア）／ransom_note：身代金を求める脅迫文
+ *   （文字は描かない）／restored_data：バックアップから元に戻すファイル（ADR-020）
  */
 export const ASSET_TYPES = [
   'fake_mail',
@@ -110,6 +123,9 @@ export const ASSET_TYPES = [
   'stolen_session',
   'payment',
   'injected_input',
+  'ransomware',
+  'ransom_note',
+  'restored_data',
 ] as const;
 
 /**
@@ -250,6 +266,18 @@ const plainStepSchema = z.strictObject({
    * - false だけを受け付ける。true は省略と同じ意味になり、書き方が2通りになるため
    */
   harmOnArrival: z.literal(false).optional(),
+  /**
+   * 復旧のステップ（省略時は、今までどおり攻撃の流れのステップ。ADR-020）
+   * 設計意図:
+   * - 「防げたから、元に戻せた」ことを見せるステップ（ランサムウェアで、つながっていなかったバックアップから
+   *   元に戻す場面）。攻撃フェーズと、防げなかった検証では再生せず、勝敗を決めるステップで止めたときだけ再生する
+   *   （src/domain/scenarioPlayer.ts の getPlaySequence）
+   * - 書けるのは通常のステップだけにする（防御で止まりうるステップの形には無いため、書くと検証で拒否される）。
+   *   止める・すり抜ける場面と、元に戻す場面を1つのステップで兼ねると、勝敗と演出が食い違うため
+   * - true だけを受け付ける。false は省略と同じ意味になり、書き方が2通りになるため（harmOnArrival と同じ考え方）
+   * - 書く場所・両端のノード・長さの決まりは、下の scenarioSchema の superRefine で検査する
+   */
+  recovery: z.literal(true).optional(),
 });
 
 /** 防御で止まりうるステップ：防御の有無・正誤で解説と演出が変わる */
@@ -352,6 +380,65 @@ function findDuplicates(ids: readonly string[]): string[] {
     seen.add(id);
   }
   return [...duplicates];
+}
+
+/**
+ * 復旧のステップ（steps[].recovery：ADR-020）の書き方を検査する
+ *
+ * 設計意図:
+ * - 勝敗を決めるステップ（最初の、防御で止まりうるステップ）より後にだけ書ける。守れたときは
+ *   「勝敗を決めるステップまで ＋ 復旧のステップ」を再生するため、それより前に書くと再生されない
+ * - 両端に攻撃する側のノード（攻撃者・偽サイトなど）を指定できない。攻撃者へ何かを「元に戻す」場面は無く、
+ *   状態の規則（攻撃する側は届いても被害にしない：ADR-016）とも食い違うため
+ * - harmOnArrival と一緒に書けない。復旧のステップは、もともと被害にしないため、書いても意味が無い
+ * - 守れたときの流れの長さは、攻撃の流れの長さ以下にする。ステップの表示（「3 / 5」など）の分母は、
+ *   どのフェーズでも攻撃の流れのステップ数にするため（分母で勝敗を先に見せない）、分子が分母を超えないようにする
+ */
+function checkRecoverySteps(
+  nodes: readonly z.infer<typeof nodeSchema>[],
+  steps: readonly z.infer<typeof stepSchema>[],
+  addIssue: (path: (string | number)[], message: string) => void,
+): void {
+  const attackerSideIds = new Set(
+    nodes.filter((node) => ATTACKER_SIDE_NODE_TYPES.includes(node.type)).map((node) => node.id),
+  );
+  const decisiveIndex = steps.findIndex((step) => 'blockedBy' in step);
+  let recoveryCount = 0;
+
+  steps.forEach((step, index) => {
+    if (!('recovery' in step) || step.recovery !== true) return;
+    recoveryCount += 1;
+    if (decisiveIndex === -1 || index < decisiveIndex) {
+      addIssue(
+        ['steps', index, 'recovery'],
+        '復旧のステップは、勝敗を決めるステップ（最初の、防御で止まりうるステップ）より後に書いてください',
+      );
+    }
+    for (const key of ['from', 'to'] as const) {
+      if (attackerSideIds.has(step[key])) {
+        addIssue(
+          ['steps', index, key],
+          `復旧のステップの ${key} に、攻撃する側のノード「${step[key]}」は指定できません`,
+        );
+      }
+    }
+    if (step.harmOnArrival !== undefined) {
+      addIssue(
+        ['steps', index, 'harmOnArrival'],
+        '復旧のステップは、もともと被害にしないため、harmOnArrival と一緒に書けません',
+      );
+    }
+  });
+
+  if (recoveryCount === 0 || decisiveIndex === -1) return;
+  const attackLength = steps.length - recoveryCount;
+  const protectedLength = decisiveIndex + 1 + recoveryCount;
+  if (protectedLength > attackLength) {
+    addIssue(
+      ['steps'],
+      `守れたときの流れ（${protectedLength} ステップ）が、攻撃の流れ（${attackLength} ステップ）より長くなっています。ステップの表示の分母を超えるため、復旧のステップを減らしてください`,
+    );
+  }
 }
 
 export const scenarioSchema = z
@@ -479,6 +566,8 @@ export const scenarioSchema = z
       });
     }
 
+    checkRecoverySteps(scenario.nodes, scenario.steps, addIssue);
+
     scenario.defenseSlots.forEach((slot, index) => {
       if (defenseIds.has(slot.correctDefenseId) && !usedBlockedBy.has(slot.correctDefenseId)) {
         addIssue(
@@ -510,6 +599,14 @@ export type LureTarget = (typeof LURE_TARGETS)[number];
 /** 防御で止まりうるステップかどうか（ステップの2つの形を見分ける） */
 export function isDefendableStep(step: ScenarioStep): step is DefendableStep {
   return 'blockedBy' in step;
+}
+
+/**
+ * 復旧のステップかどうか（ADR-020）
+ * 書けるのは通常のステップだけなので（スキーマが検査）、防御で止まりうるステップとは重ならない
+ */
+export function isRecoveryStep(step: ScenarioStep): boolean {
+  return 'recovery' in step && step.recovery === true;
 }
 
 /** 検証エラー1件。path はドット区切り（例：steps.2.blockedBy）で、ログとエラー画面にそのまま出せる形 */

@@ -9,6 +9,7 @@ import {
   getCaption,
   getCurrentStep,
   getLastPlayableIndex,
+  getStepCounter,
   getStepDurationMs,
   getStepOutcome,
   getDefenseExplanations,
@@ -101,7 +102,11 @@ export function useScenarioPlayer(scenario: Scenario) {
       >,
       isSelectionComplete: isSelectionComplete(scenario, state),
       lastPlayableIndex: getLastPlayableIndex(scenario, state),
-      totalSteps: scenario.steps.length,
+      /**
+       * ステップの表示（「ステップ 3 / 5」）の分子と分母。分子は再生するステップの一覧の中の位置、
+       * 分母は攻撃の流れのステップ数（復旧のステップを除く：ADR-020）
+       */
+      ...getStepCounter(scenario, state),
       verifyResult: getVerifyResult(scenario, state),
       defenseExplanations: getDefenseExplanations(scenario, state),
       /** 防げなかった理由の詳しい説明（失敗したときだけ中身がある：ADR-016） */

@@ -79,6 +79,25 @@ export function createMultiSlotInput(): ScenarioDraft {
   };
 }
 
+/**
+ * 復旧のステップ（recovery：ADR-020）がある入力
+ * 同梱のフィッシングのシナリオの後ろに、「サーバー → 社員のPC」で元に戻すステップ（5つ目）を足したもの。
+ * - 攻撃の流れ：1〜4（復旧のステップを除く）
+ * - 守れたとき（3つ目を MFA で止める）：1〜3 と 5
+ */
+export function createRecoveryInput(): ScenarioDraft {
+  return createPhishingInputWith((draft) => {
+    draft.steps.push({
+      step: 5,
+      from: 'server',
+      to: 'employee',
+      asset: 'restored_data',
+      recovery: true,
+      caption: '控えから元に戻す。',
+    });
+  });
+}
+
 /** 検証済みの Scenario に変換する（テストの前提が崩れていたら即座に失敗させる） */
 export function toScenario(input: ScenarioDraft): Scenario {
   const result = parseScenario(input);
@@ -90,3 +109,4 @@ export function toScenario(input: ScenarioDraft): Scenario {
 
 export const phishingScenario = (): Scenario => toScenario(createPhishingInput());
 export const multiSlotScenario = (): Scenario => toScenario(createMultiSlotInput());
+export const recoveryScenario = (): Scenario => toScenario(createRecoveryInput());

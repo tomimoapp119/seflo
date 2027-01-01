@@ -3,7 +3,7 @@ import type { Phase } from '../../domain/scenarioPlayer.ts';
 import type { DefenseOption, DefenseSlot as DefenseSlotData } from '../../schemas/scenario.ts';
 import { DEFENSE_ICON_COMPONENTS } from '../icons/registry.ts';
 import type { IconStatus } from '../icons/types.ts';
-import type { StagePoint } from './stageGeometry.ts';
+import type { SlotTagPlacement, StagePoint } from './stageGeometry.ts';
 
 /**
  * 防御スロット（防御パーツを装着する場所）
@@ -16,7 +16,24 @@ import type { StagePoint } from './stageGeometry.ts';
  * - 正解・不正解で見た目を変えない（検証で結果が出るまで、答えのヒントを出さない：ADR-008）
  * - 検証で攻撃を受けた瞬間に動きを付ける（ADR-010）：ブロックしたら一度弾むように膨らみ、すり抜けられたら左右に揺れる。
  *   OS で「動きを減らす」が有効なら動かさない（状態の目印と衝撃波のフェードで伝える）
+ * - 防御配置フェーズの「防御スロット」の名札は、座標の計算（stageGeometry.ts の chooseSlotTag）が選んだ向きに出す。
+ *   スロットの下に固定すると、ノードが4つのときなどに、守るノードの絵に重なっていたため（ADR-020）
  */
+
+/**
+ * 名札の置き場所ごとのクラス（Tailwind が見つけられるよう、クラス名は省略せずに書く）
+ * 位置はクラスだけで決め、style 属性を書き換えない（本番の CSP：ADR-014）
+ */
+const TAG_POSITION_CLASSES: Record<SlotTagPlacement, string> = {
+  below: 'top-full left-1/2 mt-2 -translate-x-1/2',
+  'below-right': 'top-full left-0 mt-2',
+  'below-left': 'top-full right-0 mt-2',
+  above: 'bottom-full left-1/2 mb-2 -translate-x-1/2',
+  'above-right': 'bottom-full left-0 mb-2',
+  'above-left': 'bottom-full right-0 mb-2',
+  right: 'top-1/2 left-full ml-2 -translate-y-1/2',
+  left: 'top-1/2 right-full mr-2 -translate-y-1/2',
+};
 
 /** スロットが受けた攻撃の演出（bounce＝ブロックして弾む、shake＝すり抜けられて揺れる） */
 export type SlotImpact = 'bounce' | 'shake';
@@ -36,6 +53,8 @@ interface DefenseSlotProps {
   point: StagePoint;
   /** 一辺の長さ（ステージの幅に対する割合） */
   size: number;
+  /** 防御配置フェーズの名札の置き場所 */
+  tagPlacement: SlotTagPlacement;
   phase: Phase;
   impact: SlotImpact | null;
   reducedMotion: boolean;
@@ -52,6 +71,7 @@ export function DefenseSlot({
   status,
   point,
   size,
+  tagPlacement,
   phase,
   impact,
   reducedMotion,
@@ -115,7 +135,10 @@ export function DefenseSlot({
         )}
       </motion.span>
       {isPlacing && (
-        <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 rounded bg-white/90 px-1.5 text-xs font-bold whitespace-nowrap text-sky-800">
+        <span
+          className={`absolute ${TAG_POSITION_CLASSES[tagPlacement]} rounded bg-white/90 px-1.5 text-xs font-bold whitespace-nowrap text-sky-800`}
+          data-slot-tag={tagPlacement}
+        >
           防御スロット
         </span>
       )}

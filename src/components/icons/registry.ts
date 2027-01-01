@@ -1,27 +1,36 @@
 import type { ComponentType } from 'react';
 import type { AssetType, DefenseIcon, GestureType, NodeType } from '../../schemas/scenario.ts';
 import { AttackerIcon } from './AttackerIcon.tsx';
+import { BackupStorageIcon } from './BackupStorageIcon.tsx';
+import { CloudSyncIcon } from './CloudSyncIcon.tsx';
+import { DailyBackupIcon } from './DailyBackupIcon.tsx';
 import { EmployeePcIcon } from './EmployeePcIcon.tsx';
 import { FakeLoginScreen } from './FakeLoginScreen.tsx';
 import { FakeMailAsset } from './FakeMailAsset.tsx';
 import { FakeSiteIcon } from './FakeSiteIcon.tsx';
 import { FakeWifiIcon } from './FakeWifiIcon.tsx';
+import { FileServerIcon } from './FileServerIcon.tsx';
 import { FirewallIcon } from './FirewallIcon.tsx';
 import { InjectedInputAsset } from './InjectedInputAsset.tsx';
 import { LeakedDataAsset } from './LeakedDataAsset.tsx';
 import { MailServerIcon } from './MailServerIcon.tsx';
 import { MfaShieldIcon } from './MfaShieldIcon.tsx';
+import { OfflineBackupIcon } from './OfflineBackupIcon.tsx';
 import { OneTimeCodeIcon } from './OneTimeCodeIcon.tsx';
 import { PasskeyIcon } from './PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from './PasswordRefreshIcon.tsx';
 import { PaymentAsset } from './PaymentAsset.tsx';
 import { PlaceholderIcon } from './PlaceholderIcon.tsx';
+import { RansomNoteAsset } from './RansomNoteAsset.tsx';
+import { RansomwareAsset } from './RansomwareAsset.tsx';
+import { RestoredDataAsset } from './RestoredDataAsset.tsx';
 import { SenderAuthIcon } from './SenderAuthIcon.tsx';
 import { StolenPasswordAsset } from './StolenPasswordAsset.tsx';
 import { StolenSessionAsset } from './StolenSessionAsset.tsx';
 import { TlsEncryptionIcon } from './TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from './VaultServerIcon.tsx';
 import { VirusScanIcon } from './VirusScanIcon.tsx';
+import { VpnGatewayIcon } from './VpnGatewayIcon.tsx';
 import { WebServerIcon } from './WebServerIcon.tsx';
 import { WifiKeyIcon } from './WifiKeyIcon.tsx';
 import type { GestureVisualProps, StatusIconProps } from './types.ts';
@@ -44,6 +53,9 @@ export const NODE_ICONS = {
   mail_server: MailServerIcon,
   fake_wifi: FakeWifiIcon,
   web_server: WebServerIcon,
+  vpn_gateway: VpnGatewayIcon,
+  file_server: FileServerIcon,
+  backup_storage: BackupStorageIcon,
 } satisfies Record<NodeType, IconComponent>;
 
 export const DEFENSE_ICON_COMPONENTS = {
@@ -57,6 +69,9 @@ export const DEFENSE_ICON_COMPONENTS = {
   wifi_key: WifiKeyIcon,
   firewall: FirewallIcon,
   placeholder: PlaceholderIcon,
+  offline_backup: OfflineBackupIcon,
+  daily_backup: DailyBackupIcon,
+  cloud_sync: CloudSyncIcon,
 } satisfies Record<DefenseIcon, IconComponent>;
 
 export const ASSET_ICONS = {
@@ -66,6 +81,9 @@ export const ASSET_ICONS = {
   stolen_session: StolenSessionAsset,
   payment: PaymentAsset,
   injected_input: InjectedInputAsset,
+  ransomware: RansomwareAsset,
+  ransom_note: RansomNoteAsset,
+  restored_data: RestoredDataAsset,
 } satisfies Record<AssetType, IconComponent>;
 
 /** steps[].gesture → しぐさの吹き出し（状態を持たないため、ほかの対応表と型を分ける） */

@@ -3,22 +3,30 @@ import type { ComponentType, ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import faviconSvg from '../../public/favicon.svg?raw';
 import { AttackerIcon } from '../../src/components/icons/AttackerIcon.tsx';
+import { BackupStorageIcon } from '../../src/components/icons/BackupStorageIcon.tsx';
 import { ClearedMarkIcon } from '../../src/components/icons/ClearedMarkIcon.tsx';
+import { CloudSyncIcon } from '../../src/components/icons/CloudSyncIcon.tsx';
+import { DailyBackupIcon } from '../../src/components/icons/DailyBackupIcon.tsx';
 import { EmployeePcIcon } from '../../src/components/icons/EmployeePcIcon.tsx';
 import { FakeLoginScreen } from '../../src/components/icons/FakeLoginScreen.tsx';
 import { FakeMailAsset } from '../../src/components/icons/FakeMailAsset.tsx';
 import { FakeSiteIcon } from '../../src/components/icons/FakeSiteIcon.tsx';
 import { FakeWifiIcon } from '../../src/components/icons/FakeWifiIcon.tsx';
+import { FileServerIcon } from '../../src/components/icons/FileServerIcon.tsx';
 import { FirewallIcon } from '../../src/components/icons/FirewallIcon.tsx';
 import { InjectedInputAsset } from '../../src/components/icons/InjectedInputAsset.tsx';
 import { LeakedDataAsset } from '../../src/components/icons/LeakedDataAsset.tsx';
 import { MailServerIcon } from '../../src/components/icons/MailServerIcon.tsx';
 import { MfaShieldIcon } from '../../src/components/icons/MfaShieldIcon.tsx';
+import { OfflineBackupIcon } from '../../src/components/icons/OfflineBackupIcon.tsx';
 import { OneTimeCodeIcon } from '../../src/components/icons/OneTimeCodeIcon.tsx';
 import { PasskeyIcon } from '../../src/components/icons/PasskeyIcon.tsx';
 import { PasswordRefreshIcon } from '../../src/components/icons/PasswordRefreshIcon.tsx';
 import { PaymentAsset } from '../../src/components/icons/PaymentAsset.tsx';
 import { PlaceholderIcon } from '../../src/components/icons/PlaceholderIcon.tsx';
+import { RansomNoteAsset } from '../../src/components/icons/RansomNoteAsset.tsx';
+import { RansomwareAsset } from '../../src/components/icons/RansomwareAsset.tsx';
+import { RestoredDataAsset } from '../../src/components/icons/RestoredDataAsset.tsx';
 import {
   LOGO_FLOW_MAIN_PATH,
   LOGO_FLOW_SUB_PATH,
@@ -31,6 +39,7 @@ import { StolenSessionAsset } from '../../src/components/icons/StolenSessionAsse
 import { TlsEncryptionIcon } from '../../src/components/icons/TlsEncryptionIcon.tsx';
 import { VaultServerIcon } from '../../src/components/icons/VaultServerIcon.tsx';
 import { VirusScanIcon } from '../../src/components/icons/VirusScanIcon.tsx';
+import { VpnGatewayIcon } from '../../src/components/icons/VpnGatewayIcon.tsx';
 import { WebServerIcon } from '../../src/components/icons/WebServerIcon.tsx';
 import { WifiKeyIcon } from '../../src/components/icons/WifiKeyIcon.tsx';
 import { PALETTE, PALETTE_COLORS } from '../../src/components/icons/palette.ts';
@@ -43,7 +52,8 @@ import { ASSET_TYPES, DEFENSE_ICONS, GESTURE_TYPES, NODE_TYPES } from '../../src
  *
  * 観点: viewBox / 線幅 2.5〜3 / 端点・角の丸み / パレット外の色を使わない / 状態の目印 /
  *       読み上げ（既定は装飾扱い） / 対応表の漏れ / ファビコンとロゴの一致 /
- *       しぐさの吹き出し（ADR-013：しっぽの向き・入力の動き・動きを減らす設定）
+ *       しぐさの吹き出し（ADR-013：しっぽの向き・入力の動き・動きを減らす設定）/
+ *       ランサムウェアの絵（ADR-020：入口の扉・暗号化されたファイル・線を抜いた保存装置など。文字を描かない）
  */
 
 const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
@@ -54,12 +64,18 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['MailServerIcon', MailServerIcon],
   ['FakeWifiIcon', FakeWifiIcon],
   ['WebServerIcon', WebServerIcon],
+  ['VpnGatewayIcon', VpnGatewayIcon],
+  ['FileServerIcon', FileServerIcon],
+  ['BackupStorageIcon', BackupStorageIcon],
   ['FakeMailAsset', FakeMailAsset],
   ['StolenPasswordAsset', StolenPasswordAsset],
   ['LeakedDataAsset', LeakedDataAsset],
   ['StolenSessionAsset', StolenSessionAsset],
   ['PaymentAsset', PaymentAsset],
   ['InjectedInputAsset', InjectedInputAsset],
+  ['RansomwareAsset', RansomwareAsset],
+  ['RansomNoteAsset', RansomNoteAsset],
+  ['RestoredDataAsset', RestoredDataAsset],
   ['MfaShieldIcon', MfaShieldIcon],
   ['PasswordRefreshIcon', PasswordRefreshIcon],
   ['PasskeyIcon', PasskeyIcon],
@@ -70,6 +86,9 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['WifiKeyIcon', WifiKeyIcon],
   ['FirewallIcon', FirewallIcon],
   ['PlaceholderIcon', PlaceholderIcon],
+  ['OfflineBackupIcon', OfflineBackupIcon],
+  ['DailyBackupIcon', DailyBackupIcon],
+  ['CloudSyncIcon', CloudSyncIcon],
 ];
 
 function renderSvg(element: ReactElement): SVGSVGElement {
@@ -278,6 +297,69 @@ describe('ノードの表情', () => {
     }
   });
 
+  it('VPN機器は、ふだんは扉が閉じ、被害のときは扉が開いて赤い破線が中へ入り込む（ADR-020）', () => {
+    expect(renderSvg(<VpnGatewayIcon status="normal" />).querySelector('[data-door="closed"]')).not.toBeNull();
+    const danger = renderSvg(<VpnGatewayIcon status="danger" />);
+    expect(danger.querySelector('[data-door="open"]')).not.toBeNull();
+    expect(danger.querySelector('[data-intrusion]')).toHaveAttribute('stroke-dasharray');
+    expect(danger.querySelector('[data-led="danger"]')).not.toBeNull();
+    expect(renderSvg(<VpnGatewayIcon status="protected" />).querySelector('[data-door="closed"]')).not.toBeNull();
+  });
+
+  it('ファイルサーバーとバックアップは、被害のときだけファイルが暗号化された姿（赤い錠前）になる（ADR-020）', () => {
+    for (const Icon of [FileServerIcon, BackupStorageIcon]) {
+      expect(renderSvg(<Icon status="normal" />).querySelector('[data-file="encrypted"]')).toBeNull();
+      expect(renderSvg(<Icon status="protected" />).querySelector('[data-file="encrypted"]')).toBeNull();
+      const danger = renderSvg(<Icon status="danger" />);
+      expect(danger.querySelector('[data-file="readable"]')).toBeNull();
+      expect(danger.querySelector('[data-file="encrypted"] rect[fill="' + PALETTE.danger.fill + '"]')).not.toBeNull();
+    }
+  });
+
+  it('バックアップのノードと、毎日のバックアップには線を描かず、切り離したバックアップだけが抜いたプラグを描く（ADR-020）', () => {
+    // 選ぶ前に見える絵で「つながっているか」を匂わせない。線の有無で違いを見せるのは、正解のパーツの絵だけ
+    expect(renderSvg(<OfflineBackupIcon />).querySelector('[data-unplugged]')).not.toBeNull();
+    for (const Icon of [BackupStorageIcon, DailyBackupIcon, CloudSyncIcon]) {
+      expect(renderSvg(<Icon />).querySelector('[data-unplugged]')).toBeNull();
+    }
+    expect(renderSvg(<DailyBackupIcon />).querySelector('[data-calendar]')).not.toBeNull();
+    const sync = renderSvg(<CloudSyncIcon />);
+    expect(sync.querySelector('[data-cloud]')).not.toBeNull();
+    expect(sync.querySelector('[data-sync-arrows]')?.querySelectorAll('path')).toHaveLength(4);
+  });
+
+  it('ランサムウェアは錠前を、脅迫文は硬貨を、元に戻すファイルは緑の矢印を描き、止められると灰色になる（ADR-020）', () => {
+    expect(renderSvg(<RansomwareAsset />).querySelector('[data-ransom-lock="normal"] rect')).toHaveAttribute(
+      'fill',
+      PALETTE.warning.fill,
+    );
+    expect(renderSvg(<RansomwareAsset status="protected" />).querySelector('[data-ransom-lock] rect')).toHaveAttribute(
+      'fill',
+      PALETTE.neutral.fill,
+    );
+    expect(renderSvg(<RansomNoteAsset />).querySelector(`[data-note] circle[fill="${PALETTE.gold}"]`)).not.toBeNull();
+    expect(renderSvg(<RestoredDataAsset />).querySelector('[data-restore-arrow="normal"]')).toHaveAttribute(
+      'stroke',
+      PALETTE.safe.line,
+    );
+  });
+
+  it('ランサムウェアの絵には文字を描かない（脅迫文の文面・実在の製品やサービスの画面を見せない：ADR-020）', () => {
+    for (const Icon of [
+      VpnGatewayIcon,
+      FileServerIcon,
+      BackupStorageIcon,
+      RansomwareAsset,
+      RansomNoteAsset,
+      RestoredDataAsset,
+      OfflineBackupIcon,
+      DailyBackupIcon,
+      CloudSyncIcon,
+    ]) {
+      for (const status of ICON_STATUSES) expect(renderSvg(<Icon status={status} />).querySelector('text')).toBeNull();
+    }
+  });
+
   it('送信元の認証・ウイルス検査・暗号化は、文字を使わず形で描く（証明の印・虫眼鏡の中の虫・通り道）', () => {
     expect(renderSvg(<SenderAuthIcon />).querySelector('[data-seal]')).not.toBeNull();
     expect(renderSvg(<VirusScanIcon />).querySelector('[data-virus]')).not.toBeNull();
@@ -299,6 +381,9 @@ describe('ノードの表情', () => {
       WifiKeyIcon,
       FirewallIcon,
       PlaceholderIcon,
+      OfflineBackupIcon,
+      DailyBackupIcon,
+      CloudSyncIcon,
     ]) {
       expect(renderSvg(<Icon status="danger" />).querySelector('[data-crack]')).not.toBeNull();
       expect(renderSvg(<Icon status="protected" />).querySelector('[data-glow]')).not.toBeNull();
