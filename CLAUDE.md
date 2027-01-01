@@ -27,6 +27,7 @@
 - `src/hooks/useMediaQuery.ts`（画面幅・動きを減らす設定）、`src/hooks/usePlayerKeyboard.ts`（Space・←→）、`src/hooks/useLocationHash.ts`（`#` の購読）、`src/hooks/useScreenEntryFocus.ts`（画面を切り替えた後の見出しへのフォーカス）
 - `src/data/progressStorage.ts`（進捗の保存形式・検証・読み書き）／`src/hooks/useProgress.ts`（`App` から使うフック）
 - `src/components/lure/LurePanel.tsx`：手口のふりかえり「なぜ引っかかってしまうのか」（シナリオの `lure` から、偽メールの見本と番号付きの理由を描く：ADR-011）
+- `src/components/ui/ExplanationDetails.tsx`：開け閉めできる詳しい説明の欄（気を付けること `cautionDetail` と、防げなかった理由 `failureDetail` で共通。出す条件は `getFailureDetails`：ADR-016）
 - `src/components/explainer/DefenseExplainerPanel.tsx`：防げた理由「なぜ〇〇で防げたのか」（防御パーツの `explainer` から関門と理由を描く。出す条件は `getDefenseExplanations`：ADR-012）／`src/components/ui/NumberBadge.tsx`（番号の印）
 - `src/components/errors/`（エラー画面・ErrorBoundary）／`src/utils/errorReporting.ts`（例外の要約と記録。`main.tsx` で3層を登録）
 - `src/components/dev/IconGallery.tsx`：イラスト見本。開発サーバーの `/#icons` でだけ開く（本番ビルドに含めない）
@@ -46,6 +47,7 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - アプリ本体は外部通信ゼロ。Sentry・アクセス解析・Webフォント・CDN を使わない（ADR-001 / ADR-002）。
 - シナリオは `src/data/scenarios/<id>.json` に置き、型の付いていない値として読み込んで Zod で検証する。正解パーツをコードに書き込まない（ADR-003）。
 - 防御パーツの `tooltip` に答えのヒントを書かない。理由は `feedback` に書く（要件定義書 3.5）。手口のふりかえり（`lure`）にも、どの防御が効くかは書かない。
+- 防げなかった理由の詳しい説明（`failureDetail`）は正解ではないパーツにだけ書き、失敗したときだけ、結果パネル（`role="status"`）の外に閉じた欄で出す。正解のパーツの名前は書かない（ADR-016）。
 - 防げた理由（`explainer`）は正解のパーツにだけ書き、成功したときだけ出す（誤答で答えを見せない）。防御が万能だと誤解させないよう `caution` を添える。`caution` の「なぜ？」を掘り下げる `cautionDetail` は、はじめは閉じた欄で出す（ADR-012）。
 - 偽メールの見本のアドレス・リンク先は、例示用のドメイン（example.com・〇〇.example など）だけを使う。スキーマが検査する。見本は押せる要素にしない（ADR-011）。
 - 攻撃者が用意したノード（偽サイトなど）は攻撃する側の種類にし、状態は攻撃者と同じ規則にする（届いても被害にしない）。縦並びの高さはノード3つ分で止め、4つ以上は段とイラストを同じ割合で縮める。同梱の全シナリオで重ならないことをテストで確かめる（ADR-016）。

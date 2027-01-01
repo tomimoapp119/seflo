@@ -2,6 +2,7 @@ import {
   isDefendableStep,
   type DefenseExplainer,
   type DefenseOption,
+  type ExplanationDetail,
   type Scenario,
   type ScenarioStep,
 } from '../schemas/scenario.ts';
@@ -244,6 +245,33 @@ export function getDefenseExplanations(scenario: Scenario, state: PlayerState): 
     explanations.push({ option, explainer: option.explainer });
   }
   return explanations;
+}
+
+/** 防げなかった理由の詳しい説明を出す防御パーツ1件 */
+export interface DefenseFailureDetail {
+  option: DefenseOption;
+  detail: ExplanationDetail;
+}
+
+/**
+ * 防げなかった理由の詳しい説明を出すパーツ（検証で防御に失敗したときだけ返す。スロット順・重複なし）
+ *
+ * 設計意図:
+ * - 失敗の結果と一緒に出すため、結果が「突破された」ときだけ返す（成功したときは防げた理由を出す：ADR-012）
+ * - 正解ではないパーツを装着したスロットについてだけ返す。正解かどうかはシナリオの correctDefenseId だけで決める（ADR-003）
+ * - 中身はパーツの failureDetail。書かれていないパーツは、今までどおり feedback だけを出す（ADR-016）
+ */
+export function getFailureDetails(scenario: Scenario, state: PlayerState): DefenseFailureDetail[] {
+  if (getVerifyResult(scenario, state)?.outcome !== 'breached') return [];
+  const details: DefenseFailureDetail[] = [];
+  for (const slot of scenario.defenseSlots) {
+    const selectedId = state.selections[slot.id];
+    if (selectedId === undefined || selectedId === slot.correctDefenseId) continue;
+    const option = scenario.defenseOptions.find((candidate) => candidate.id === selectedId);
+    if (!option?.failureDetail || details.some((entry) => entry.option.id === option.id)) continue;
+    details.push({ option, detail: option.failureDetail });
+  }
+  return details;
 }
 
 // ---------------------------------------------------------------------------

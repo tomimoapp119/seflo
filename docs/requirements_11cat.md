@@ -25,7 +25,7 @@
   - [x] 追加：偽のログイン画面に入力するしぐさ（ステップの `gesture`・吹き出し）と、情報を持ち出すステップ4（アセット `leaked_data`）`[実装済]`（ADR-013・[Issue #4](https://github.com/tomimoapp119/seflo/issues/4)）
 - **2-2. 拡張機能（Phase 2 以降）**：ランサムウェア／SQLインジェクション／DDoS／中間者攻撃のシナリオ追加 `[Phase 2]`
   - [x] シナリオ一覧画面（URL の `#` での切り替え・シナリオ JSON の `order` での並び・一覧と学習画面で進捗を共有。シナリオが1つの間は一覧を飛ばす）`[実装済]`（ADR-015）
-  - [x] 中継型のフィッシングとパスキーのシナリオ（[Issue #6](https://github.com/tomimoapp119/seflo/issues/6)。偽サイトのノード・選択肢はスマホでの承認・パスキー・確認コードの3つ・攻撃する側のノードの規則・縦並びの高さの上限）`[実装済]`（ADR-016）
+  - [x] 中継型のフィッシングとパスキーのシナリオ（[Issue #6](https://github.com/tomimoapp119/seflo/issues/6)。偽サイトのノード・選択肢はスマホでの承認・パスキー・確認コードの3つ・攻撃する側のノードの規則・縦並びの高さの上限・防げなかった理由の詳しい説明 `failureDetail`）`[実装済]`（ADR-016）
   - [ ] 送信元の認証（SPF・DKIM・DMARC）のシナリオ（[Issue #5](https://github.com/tomimoapp119/seflo/issues/5)）`[Phase 2]`
 
 ## 3. データモデル ＆ データ保存境界（プライバシー・著作権）

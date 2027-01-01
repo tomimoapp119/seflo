@@ -32,7 +32,10 @@ export const TEXT_LIMITS = {
   mailUrl: 80,
   /** 防げた理由の説明（defenseOptions[].explainer）：気を付けること */
   explainerCaution: 100,
-  /** 気を付けることの詳しい説明（開け閉めできる欄）：見出しと、最後に添える一文 */
+  /**
+   * 開け閉めできる詳しい説明の欄：見出しと、最後に添える一文
+   * 気を付けることの詳しい説明（cautionDetail）と、防げなかった理由の詳しい説明（failureDetail）で共通（ADR-016）
+   */
   cautionDetailSummary: 40,
   cautionDetailNote: 100,
 } as const;
@@ -48,7 +51,7 @@ export const COUNT_LIMITS = {
   /** 防げた理由の説明。関門は最後の1つで止まる形にし、理由と同じく 4 件までにする */
   explainerGates: { min: 1, max: 4 },
   explainerPoints: { min: 1, max: 4 },
-  /** 気を付けることの詳しい説明の段階。理由と同じく 4 件までにする */
+  /** 開け閉めできる詳しい説明の段階。理由と同じく 4 件までにする（cautionDetail・failureDetail で共通） */
   cautionDetailSteps: { min: 1, max: 4 },
 } as const;
 
@@ -122,11 +125,12 @@ const explanationPointShape = {
 const explainerGateSchema = z.strictObject(explanationPointShape);
 
 /**
- * 気を付けることの詳しい説明（はじめは閉じておき、押すと開く欄）
+ * 開け閉めできる詳しい説明（はじめは閉じておき、押すと開く欄）
  * 設計意図: 「なぜ防げないことがあるのか」を、知識がない人でも分かるよう段階に分けて見せる。
- * いつも開いておくと成功したあとのページが長くなるため、疑問を持った人だけが開ける形にする（ADR-012 の改訂）
+ * いつも開いておくとページが長くなるため、疑問を持った人だけが開ける形にする（ADR-012 の改訂）。
+ * 気を付けることの詳しい説明（cautionDetail）と、防げなかった理由の詳しい説明（failureDetail：ADR-016）で同じ形を使う
  */
-const cautionDetailSchema = z.strictObject({
+const explanationDetailSchema = z.strictObject({
   /** 開け閉めの見出し（例：なぜMFAでも防げないことがあるの？） */
   summary: textSchema(TEXT_LIMITS.cautionDetailSummary),
   /** 攻撃の段階（番号付きで、手口と同じ赤い印で並べる） */
@@ -151,7 +155,7 @@ const defenseExplainerSchema = z.strictObject({
   /** それでも気を付けること（防御が万能だと誤解させないための注意） */
   caution: textSchema(TEXT_LIMITS.explainerCaution).optional(),
   /** 気を付けることの詳しい説明（caution があるときだけ書ける） */
-  cautionDetail: cautionDetailSchema.optional(),
+  cautionDetail: explanationDetailSchema.optional(),
 });
 
 const defenseOptionSchema = z.strictObject({
@@ -164,6 +168,13 @@ const defenseOptionSchema = z.strictObject({
   feedback: textSchema(TEXT_LIMITS.feedback),
   /** 防げた理由の詳しい説明（正解のパーツだけに書ける。省略可） */
   explainer: defenseExplainerSchema.optional(),
+  /**
+   * 防げなかった理由の詳しい説明（正解ではないパーツだけに書ける。省略可）
+   * 設計意図: feedback の1段落だけでは「なぜその仕組みでも入られたのか」が知識のない人に届かないため、
+   * 段階に分けて掘り下げる。失敗したときに、装着したパーツの分だけ出す。誤答で答えを見せないよう、
+   * 正解のパーツの名前や「どの防御なら止まるか」は書かない（ADR-012・ADR-016）
+   */
+  failureDetail: explanationDetailSchema.optional(),
 });
 
 const defenseSlotSchema = z.strictObject({
@@ -370,6 +381,13 @@ export const scenarioSchema = z
           `「${option.id}」はどのスロットの正解でもないため、explainer は表示されません（正解のパーツに書いてください）`,
         );
       }
+      // 正解のパーツは失敗しないため、防げなかった理由は表示されない（書き間違いとして知らせる）
+      if (option.failureDetail !== undefined && correctDefenseIds.has(option.id)) {
+        addIssue(
+          ['defenseOptions', index, 'failureDetail'],
+          `「${option.id}」はスロットの正解のため、failureDetail は表示されません（正解ではないパーツに書いてください）`,
+        );
+      }
       // 詳しい説明は「気を付けること」の続きとして出すため、本体が無いと置き場所が無い
       if (option.explainer?.cautionDetail !== undefined && option.explainer.caution === undefined) {
         addIssue(
@@ -409,6 +427,8 @@ export type DefenseIcon = (typeof DEFENSE_ICONS)[number];
 export type AssetType = (typeof ASSET_TYPES)[number];
 export type GestureType = (typeof GESTURE_TYPES)[number];
 export type DefenseExplainer = NonNullable<DefenseOption['explainer']>;
+/** 開け閉めできる詳しい説明（cautionDetail・failureDetail で共通の形） */
+export type ExplanationDetail = z.infer<typeof explanationDetailSchema>;
 export type ScenarioLure = NonNullable<Scenario['lure']>;
 export type LureMail = NonNullable<ScenarioLure['mail']>;
 export type LurePoint = ScenarioLure['points'][number];
