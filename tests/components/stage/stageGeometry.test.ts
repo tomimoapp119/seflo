@@ -5,17 +5,21 @@ import {
   computeNodePositions,
   computeStageLayout,
   distanceInUnits,
+  estimateNodeLabelBox,
   findTAwayFrom,
   getAssetMotion,
   getGesturePlacement,
   getPopupPlacement,
+  getSlotTagBox,
   getStageMetrics,
   pointOnPath,
   radiusInUnits,
   subPath,
   toSvgPathData,
+  TEXT_ESTIMATES,
   type StageLayout,
   type StagePoint,
+  type UnitBox,
 } from '../../../src/components/stage/stageGeometry.ts';
 import { loadBundledScenarios } from '../../../src/data/loadScenarios.ts';
 import { createPhishingInputWith, multiSlotScenario, phishingScenario, toScenario } from '../../fixtures/scenarioFixtures.ts';
@@ -28,7 +32,8 @@ import { createPhishingInputWith, multiSlotScenario, phishingScenario, toScenari
  *       ブロックはスロットの手前で当たって戻る / 吹き出しの位置 /
  *       しぐさ（ADR-013：出発点で待ってから同じ経路を動く・吹き出しはノード・名前・経路と重ならずステージに収まる）/
  *       持ち出しの弧が社員のPCと名前に重ならない /
- *       同梱のすべてのシナリオで、スロット・吹き出し・アセットの通り道がノードと名前に重ならない（ADR-016）
+ *       同梱のすべてのシナリオで、スロット・吹き出し・アセットの通り道がノードと名前に重ならない（ADR-016）/
+ *       防御配置の「防御スロット」の名札の置き場所（ADR-020：一番狭いステージで、ノードの絵の枠・名前・ほかのスロットに重ならない）
  */
 
 const scenario = phishingScenario();
@@ -496,5 +501,92 @@ describe.each(bundledCases)('同梱のシナリオの配置（%s・%s）', (_id,
         }
       }
     });
+  });
+});
+
+/** 2つの四角形が重なるか（辺が触れるだけなら重ならない） */
+function boxesOverlap(a: UnitBox, b: UnitBox): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+describe('防御配置の名札の置き場所（ADR-020）', () => {
+  const layout = computeStageLayout(scenario, 'vertical');
+  const slotPoint = layout.slots.auth_gate?.point ?? { x: 50, y: 50 };
+  const { metrics } = layout;
+  const half = radiusInUnits(metrics.slotSize, metrics);
+  const k = (100 * metrics.aspect.width) / TEXT_ESTIMATES.narrowestStagePx.vertical;
+
+  it('置き場所ごとの四角形：下・上は中央か、スロットの端にそろえて伸ばす。右・左は縦の中央', () => {
+    const unit = toUnitPoint(slotPoint, layout);
+    const width = TEXT_ESTIMATES.slotTag.width * k;
+    const gap = TEXT_ESTIMATES.slotTag.gap * k;
+    const below = getSlotTagBox(slotPoint, 'below', metrics, 'vertical');
+    expect((below.left + below.right) / 2).toBeCloseTo(unit.x);
+    expect(below.top).toBeCloseTo(unit.y + half + gap);
+    expect(getSlotTagBox(slotPoint, 'below-right', metrics, 'vertical').left).toBeCloseTo(unit.x - half);
+    expect(getSlotTagBox(slotPoint, 'below-left', metrics, 'vertical').right).toBeCloseTo(unit.x + half);
+    expect(getSlotTagBox(slotPoint, 'above', metrics, 'vertical').bottom).toBeCloseTo(unit.y - half - gap);
+    const right = getSlotTagBox(slotPoint, 'right', metrics, 'vertical');
+    expect(right.left).toBeCloseTo(unit.x + half + gap);
+    expect((right.top + right.bottom) / 2).toBeCloseTo(unit.y);
+    expect(getSlotTagBox(slotPoint, 'left', metrics, 'vertical').right).toBeCloseTo(unit.x - half - gap);
+    expect(right.right - right.left).toBeCloseTo(width);
+  });
+
+  it('ノードの名前は、文字数（半角は狭く）で幅を見積もり、1行の上限を超えると折り返して行を増やす', () => {
+    const point = { x: 50, y: 20 };
+    const short = estimateNodeLabelBox(point, '攻撃者', metrics, 'vertical');
+    const ascii = estimateNodeLabelBox(point, 'ABC', metrics, 'vertical');
+    expect(ascii.right - ascii.left).toBeLessThan(short.right - short.left);
+    const long = estimateNodeLabelBox(point, 'とても長いノードの名前になる例です', metrics, 'vertical');
+    expect(long.right - long.left).toBeCloseTo(TEXT_ESTIMATES.labelMaxWidthPx * k);
+    expect(long.bottom - long.top).toBeGreaterThan((short.bottom - short.top) * 1.5);
+  });
+
+  it('下の中央が空いているときは、今までどおり下の中央に置く', () => {
+    // ノード3つの横並び（フィッシングと MFA）：スロットの下にノードも名前もない
+    const roomy = computeStageLayout(
+      toScenario(
+        createPhishingInputWith((draft) => {
+          draft.nodes[2].y = 20;
+        }),
+      ),
+      'horizontal',
+    );
+    expect(roomy.slots.auth_gate?.tag).toBe('below');
+  });
+});
+
+describe.each(bundledCases)('同梱のシナリオの名札（%s・%s：ADR-020）', (_id, orientation, target) => {
+  const layout = computeStageLayout(target, orientation);
+  const { metrics } = layout;
+  const k = (100 * metrics.aspect.width) / TEXT_ESTIMATES.narrowestStagePx[orientation];
+  const nodeHalf = radiusInUnits(metrics.nodeSize, metrics);
+  const slotHalf = radiusInUnits(metrics.slotSize, metrics);
+
+  it('一番狭いステージでも、名札はステージに収まり、どのノードの絵の枠と名前にも、ほかのスロットにも重ならない', () => {
+    for (const [slotId, slot] of Object.entries(layout.slots)) {
+      const box = getSlotTagBox(slot.point, slot.tag, metrics, orientation);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(100 * metrics.aspect.width);
+      expect(box.bottom).toBeLessThanOrEqual(100 * metrics.aspect.height);
+      for (const node of target.nodes) {
+        const point = layout.nodes[node.id];
+        if (!point) throw new Error('前提が崩れています');
+        const center = toUnitPoint(point, layout);
+        const square = { left: center.x - nodeHalf, top: center.y - nodeHalf, right: center.x + nodeHalf, bottom: center.y + nodeHalf };
+        expect(boxesOverlap(box, square), `${slotId} の名札（${slot.tag}）が ${node.id} の絵に重なる`).toBe(false);
+        const label = estimateNodeLabelBox(point, node.label, metrics, orientation);
+        expect(boxesOverlap(box, label), `${slotId} の名札（${slot.tag}）が ${node.id} の名前に重なる`).toBe(false);
+      }
+      for (const [otherId, other] of Object.entries(layout.slots)) {
+        if (otherId === slotId) continue;
+        const center = toUnitPoint(other.point, layout);
+        const glow = slotHalf + TEXT_ESTIMATES.slotGlowPx * k;
+        const square = { left: center.x - glow, top: center.y - glow, right: center.x + glow, bottom: center.y + glow };
+        expect(boxesOverlap(box, square)).toBe(false);
+      }
+    }
   });
 });

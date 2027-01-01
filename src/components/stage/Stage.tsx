@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { Phase, StepOutcome } from '../../domain/scenarioPlayer.ts';
-import type { Scenario } from '../../schemas/scenario.ts';
+import { isRecoveryStep, type Scenario } from '../../schemas/scenario.ts';
 import { PALETTE } from '../icons/palette.ts';
 import { DefenseSlot } from './DefenseSlot.tsx';
 import { ImpactRing } from './ImpactRing.tsx';
@@ -28,7 +28,8 @@ import type { StageStatuses, StepGestureView, StepImpact, StepProgress } from '.
  *   着いたアセットがノードの目印を隠さないよう、アセットはノードより奥に置く
  * - 通信線は SVG（viewBox 0 0 100 100 を引き伸ばす）で、ノードと同じ % 座標のまま描く。
  *   線の太さと破線の間隔は vector-effect で画面上の太さに保つ
- * - 攻撃の通信は赤い破線（流れる向きに動く）、防御は実線の枠と緑の目印で描き、色だけに頼らない（要件定義書 4.3）
+ * - 攻撃の通信は赤い破線（流れる向きに動く）、防御は実線の枠と緑の目印で描き、色だけに頼らない（要件定義書 4.3）。
+ *   復旧のステップ（バックアップから元に戻す：ADR-020）の通り道は、攻撃ではないため、防御と同じ緑の実線にする
  * - アセットが着いた瞬間の演出（衝撃波・揺れ・弾み）は、どこに出すかを stageStatus.ts の getStepImpact が決め、
  *   ここは輪を描いて、ノード・スロットへ動きを渡すだけにする（ADR-010）
  * - ステップの初めのしぐさ（偽のログイン画面への入力など）は、いつ出すかを getStepGesture、どこに出すかを
@@ -100,6 +101,8 @@ export function Stage({
   const showSlots = phase !== 'attack';
   const assetMotion = step ? getAssetMotion(scenario, layout, step.index, step.outcome) : null;
   const showTrail = assetMotion !== null && progress !== 'idle';
+  const currentStep = step ? scenario.steps[step.index] : undefined;
+  const isRecoveryTrail = currentStep !== undefined && isRecoveryStep(currentStep);
   // 演出は表示中のステップに対してだけ出す（step が無ければ出さない）
   const activeImpact = step ? impact : null;
   const impactKey = step?.key ?? '';
@@ -160,13 +163,13 @@ export function Stage({
               key={step?.key}
               d={toSvgPathData(assetMotion.trail)}
               fill="none"
-              stroke={PALETTE.danger.line}
+              stroke={isRecoveryTrail ? PALETTE.safe.line : PALETTE.danger.line}
               strokeWidth={2.5}
-              strokeDasharray="8 8"
+              strokeDasharray={isRecoveryTrail ? undefined : '8 8'}
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
-              className="animate-flow motion-reduce:animate-none"
-              data-trail={step?.outcome ?? 'normal'}
+              className={isRecoveryTrail ? undefined : 'animate-flow motion-reduce:animate-none'}
+              data-trail={isRecoveryTrail ? 'recovery' : (step?.outcome ?? 'normal')}
             />
           )}
         </svg>
@@ -205,6 +208,7 @@ export function Stage({
                 status={statuses.slots[slot.id] ?? 'normal'}
                 point={slotLayout.point}
                 size={metrics.slotSize}
+                tagPlacement={slotLayout.tag}
                 phase={phase}
                 impact={
                   activeImpact?.bouncedSlotIds.includes(slot.id)

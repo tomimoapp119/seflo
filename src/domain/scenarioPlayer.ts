@@ -1,5 +1,6 @@
 import {
   isDefendableStep,
+  isRecoveryStep,
   type DefenseExplainer,
   type DefenseOption,
   type ExplanationDetail,
@@ -15,6 +16,9 @@ import {
  * - 勝敗・解説文・ボタンの活性は状態に保存せず、状態とシナリオから毎回計算する（ADR-007）。
  *   検証中は防御の選択を変えられないため、保存すると同じ事実を二重に持つだけになるため
  * - 挙動の確定値は要件定義書 3.4（改訂）に従う。不正な操作は例外にせず「何もしない」で受け流す
+ * - 再生するステップは「再生するステップの一覧」（getPlaySequence）で決め、次へ・前へ・自動再生はその一覧の中で
+ *   1つずつ動く（ADR-020）。stepIndex は steps の位置のまま持つ。描画側の経路・アセット・しぐさの計算が
+ *   steps の位置で引けるようにし、復旧のステップが無いシナリオでは今までとまったく同じ動きにするため
  */
 
 export type Phase = 'attack' | 'defend' | 'verify';
@@ -30,7 +34,7 @@ export const BASE_STEP_DURATION_MS = 2400;
 
 export interface PlayerState {
   readonly phase: Phase;
-  /** 表示中のステップ（0 始まり）。防御配置フェーズでは使わない */
+  /** 表示中のステップ（steps の位置。0 始まり）。防御配置フェーズでは使わない。再生する順は getPlaySequence で決まる */
   readonly stepIndex: number;
   readonly isPlaying: boolean;
   readonly speed: PlaybackSpeed;
@@ -115,20 +119,71 @@ export function isStepBlocked(scenario: Scenario, state: PlayerState, index: num
   return Object.values(state.selections).includes(step.blockedBy);
 }
 
-/**
- * 今のフェーズで再生できる最後のステップ
- * - 検証フェーズで防御に止められた場合は、止められたステップで攻撃が終わる（以降は再生しない）
- */
-export function getLastPlayableIndex(scenario: Scenario, state: PlayerState): number {
-  const lastIndex = scenario.steps.length - 1;
-  if (state.phase !== 'verify') return lastIndex;
-  const blockedIndex = scenario.steps.findIndex((_, index) => isStepBlocked(scenario, state, index));
-  return blockedIndex === -1 ? lastIndex : blockedIndex;
-}
-
 /** 勝敗を決めるステップ（最初の、防御で止まりうるステップ）。スキーマ上必ず1つ以上ある */
 export function getDecisiveStepIndex(scenario: Scenario): number {
   return scenario.steps.findIndex(isDefendableStep);
+}
+
+/**
+ * 攻撃の流れ：復旧のステップ（recovery）を除いた、すべてのステップの位置（ADR-020）
+ * 攻撃フェーズと、検証で防げなかったときに再生する。ステップの表示の分母もこの長さにする
+ */
+function getAttackSequence(scenario: Scenario): number[] {
+  return scenario.steps.flatMap((step, index) => (isRecoveryStep(step) ? [] : [index]));
+}
+
+/**
+ * 今のフェーズで再生するステップの一覧（steps の位置を、再生する順に並べたもの：ADR-020）
+ *
+ * - 攻撃フェーズ・防御配置フェーズ：攻撃の流れ
+ * - 検証で、勝敗を決めるステップで止めた（守れた）：そこまでの攻撃の流れと、復旧のステップ
+ * - 検証で、それより後のステップで止めた：止めたステップまでの攻撃の流れ（今までと同じ：以降は再生しない）
+ * - 検証で、どこでも止めなかった：攻撃の流れ
+ *
+ * 先頭は必ず steps[0]（復旧のステップは、勝敗を決めるステップより後にしか書けない：スキーマが検査）。
+ * 復旧のステップが無いシナリオでは、今までの「先頭から、再生できる最後のステップまで」と同じ一覧になる
+ */
+export function getPlaySequence(scenario: Scenario, state: PlayerState): number[] {
+  const attackSequence = getAttackSequence(scenario);
+  if (state.phase !== 'verify') return attackSequence;
+  const blockedIndex = scenario.steps.findIndex((_, index) => isStepBlocked(scenario, state, index));
+  if (blockedIndex === -1) return attackSequence;
+  const untilBlocked = attackSequence.filter((index) => index <= blockedIndex);
+  if (blockedIndex !== getDecisiveStepIndex(scenario)) return untilBlocked;
+  const recoveryIndices = scenario.steps.flatMap((step, index) => (isRecoveryStep(step) ? [index] : []));
+  return [...untilBlocked, ...recoveryIndices];
+}
+
+/**
+ * 表示中のステップが、再生するステップの一覧の何番目か（0 始まり）
+ * 一覧に無い位置（reducer からは作られない）は、その位置より前で一番近いステップとして扱い、例外にしない
+ */
+export function getSequencePosition(scenario: Scenario, state: PlayerState): number {
+  const sequence = getPlaySequence(scenario, state);
+  const exact = sequence.indexOf(state.stepIndex);
+  if (exact !== -1) return exact;
+  const before = sequence.filter((index) => index < state.stepIndex).length;
+  return Math.max(0, before - 1);
+}
+
+/**
+ * 今のフェーズで再生できる最後のステップ（steps の位置）
+ * - 検証フェーズで防御に止められた場合は、止められたステップで攻撃が終わる（以降の攻撃は再生しない）。
+ *   勝敗を決めるステップで止めたときは、その後に復旧のステップを再生する（ADR-020）
+ */
+export function getLastPlayableIndex(scenario: Scenario, state: PlayerState): number {
+  const sequence = getPlaySequence(scenario, state);
+  return sequence[sequence.length - 1] ?? 0;
+}
+
+/**
+ * ステップの表示（「ステップ 3 / 5」）の分子と分母
+ * - 分子：再生するステップの一覧の中での位置（1 始まり）
+ * - 分母：どのフェーズでも、攻撃の流れのステップ数。フェーズや防御の選び方で分母が変わると、
+ *   検証を始めた時点で勝敗が分かってしまうため（ADR-020）。守れたときの流れはこれより長くならない（スキーマが検査）
+ */
+export function getStepCounter(scenario: Scenario, state: PlayerState): { stepNumber: number; totalSteps: number } {
+  return { stepNumber: getSequencePosition(scenario, state) + 1, totalSteps: getAttackSequence(scenario).length };
 }
 
 /**
@@ -136,6 +191,7 @@ export function getDecisiveStepIndex(scenario: Scenario): number {
  * 設計意図: 描画側が、表示中より前のステップの結果（被害が積み重なる様子）も同じ規則で求められるようにする
  */
 export function getStepOutcomeAt(scenario: Scenario, state: PlayerState, index: number): StepOutcome | null {
+  // 復旧のステップは通常のステップの形なので 'normal' になる。元に戻す演出は stageStatus.ts が step.recovery で分ける
   if (state.phase === 'defend') return null;
   const step = scenario.steps[index];
   if (!step) return null;
@@ -163,12 +219,17 @@ export function getCaption(scenario: Scenario, state: PlayerState): string | nul
   }
 }
 
+/**
+ * 前のステップへ戻れるか
+ * 再生するステップの一覧の先頭は必ず steps[0] のため、「一覧の先頭ではない」と「stepIndex が 0 ではない」は同じ意味になる
+ */
 export function canGoPrev(state: PlayerState): boolean {
   return state.phase !== 'defend' && state.stepIndex > 0;
 }
 
 export function canGoNext(scenario: Scenario, state: PlayerState): boolean {
-  return state.phase !== 'defend' && state.stepIndex < getLastPlayableIndex(scenario, state);
+  if (state.phase === 'defend') return false;
+  return getSequencePosition(scenario, state) < getPlaySequence(scenario, state).length - 1;
 }
 
 /**
@@ -278,9 +339,14 @@ export function getFailureDetails(scenario: Scenario, state: PlayerState): Defen
 // 状態遷移
 // ---------------------------------------------------------------------------
 
-/** 攻撃フェーズで最終ステップに着いたら「攻撃を見た」ことを記録する */
+/** 再生するステップの一覧の、最後のステップにいるか */
+function isAtSequenceEnd(scenario: Scenario, state: PlayerState): boolean {
+  return getSequencePosition(scenario, state) >= getPlaySequence(scenario, state).length - 1;
+}
+
+/** 攻撃フェーズで最終ステップ（攻撃の流れの最後）に着いたら「攻撃を見た」ことを記録する */
 function markWatched(scenario: Scenario, state: PlayerState): PlayerState {
-  if (state.phase === 'attack' && !state.hasWatchedAttack && state.stepIndex >= scenario.steps.length - 1) {
+  if (state.phase === 'attack' && !state.hasWatchedAttack && isAtSequenceEnd(scenario, state)) {
     return { ...state, hasWatchedAttack: true };
   }
   return state;
@@ -289,7 +355,7 @@ function markWatched(scenario: Scenario, state: PlayerState): PlayerState {
 function play(scenario: Scenario, state: PlayerState): PlayerState {
   if (state.phase === 'defend' || state.isPlaying) return state;
   // 最終ステップで「再生」を押した場合は先頭から再生し直す（要件定義書 3.4 改訂）
-  if (state.stepIndex >= getLastPlayableIndex(scenario, state)) {
+  if (isAtSequenceEnd(scenario, state)) {
     return { ...state, stepIndex: 0, isPlaying: true, runId: state.runId + 1 };
   }
   return { ...state, isPlaying: true };
@@ -297,18 +363,25 @@ function play(scenario: Scenario, state: PlayerState): PlayerState {
 
 function tick(scenario: Scenario, state: PlayerState): PlayerState {
   if (!state.isPlaying) return state;
-  const lastIndex = getLastPlayableIndex(scenario, state);
-  const nextIndex = Math.min(state.stepIndex + 1, lastIndex);
+  const sequence = getPlaySequence(scenario, state);
+  const lastPosition = sequence.length - 1;
+  const nextPosition = Math.min(getSequencePosition(scenario, state) + 1, lastPosition);
+  const nextIndex = sequence[nextPosition] ?? state.stepIndex;
   // 自動再生は再生できる最後のステップで止まる
-  return markWatched(scenario, { ...state, stepIndex: nextIndex, isPlaying: nextIndex < lastIndex });
+  return markWatched(scenario, { ...state, stepIndex: nextIndex, isPlaying: nextPosition < lastPosition });
 }
 
-/** 手動のステップ移動。自動再生中なら即座に一時停止する（割り込み制御） */
-function moveTo(scenario: Scenario, state: PlayerState, targetIndex: number): PlayerState {
+/**
+ * 手動のステップ移動（offset：再生するステップの一覧の中で、いくつ進むか。-1 で戻る）
+ * 自動再生中なら即座に一時停止する（割り込み制御）
+ */
+function moveBy(scenario: Scenario, state: PlayerState, offset: number): PlayerState {
   if (state.phase === 'defend') return state;
-  const clampedIndex = Math.max(0, Math.min(targetIndex, getLastPlayableIndex(scenario, state)));
-  if (clampedIndex === state.stepIndex && !state.isPlaying) return state;
-  return markWatched(scenario, { ...state, stepIndex: clampedIndex, isPlaying: false });
+  const sequence = getPlaySequence(scenario, state);
+  const targetPosition = Math.max(0, Math.min(getSequencePosition(scenario, state) + offset, sequence.length - 1));
+  const targetIndex = sequence[targetPosition] ?? state.stepIndex;
+  if (targetIndex === state.stepIndex && !state.isPlaying) return state;
+  return markWatched(scenario, { ...state, stepIndex: targetIndex, isPlaying: false });
 }
 
 function selectDefense(scenario: Scenario, state: PlayerState, slotId: string, defenseId: string): PlayerState {
@@ -331,9 +404,9 @@ export function scenarioPlayerReducer(scenario: Scenario, state: PlayerState, ac
     case 'tick':
       return tick(scenario, state);
     case 'next':
-      return moveTo(scenario, state, state.stepIndex + 1);
+      return moveBy(scenario, state, 1);
     case 'prev':
-      return moveTo(scenario, state, state.stepIndex - 1);
+      return moveBy(scenario, state, -1);
     case 'reset':
       // リセット＝最初から再生（要件定義書 3.2 C）
       if (state.phase === 'defend') return state;

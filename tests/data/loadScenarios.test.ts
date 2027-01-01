@@ -41,6 +41,7 @@ describe('同梱のシナリオの文面（答えを見せない：要件定義�
    * 設計意図: 防御を選ぶ前に見える文（用語の解説・手口のふりかえり・攻撃の解説文）と、誤答のときに出す文
    * （不正解のパーツの feedback・failureDetail・すり抜けたときの解説文）に、正解のパーツの名前が入ると、
    * 再挑戦の前に答えが分かってしまう。シナリオを足すたびに目で確かめる代わりに、同梱の全シナリオで確かめる
+   * - 復旧のステップ（recovery：ADR-020）の文は、守れたときだけ再生するため、ここでは確かめない
    */
   it.each(loadBundledScenarios().scenarios.map((scenario) => [scenario.id, scenario] as const))(
     '%s：防御を選ぶ前と誤答のときの文に、正解のパーツの名前を書かない',
@@ -57,9 +58,10 @@ describe('同梱のシナリオの文面（答えを見せない：要件定義�
         ...scenario.defenseOptions
           .filter((option) => !correctIds.has(option.id))
           .flatMap((option) => [option.feedback, JSON.stringify(option.failureDetail ?? {})]),
-        ...scenario.steps.flatMap((step) =>
-          'blockedBy' in step ? [step.captionVulnerable, step.captionWrongDefense] : [step.caption],
-        ),
+        ...scenario.steps.flatMap((step) => {
+          if ('blockedBy' in step) return [step.captionVulnerable, step.captionWrongDefense];
+          return step.recovery ? [] : [step.caption];
+        }),
         JSON.stringify(scenario.lure ?? {}),
       ];
       for (const text of texts) {

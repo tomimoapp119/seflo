@@ -1,7 +1,13 @@
-import { getStepOutcomeAt, type PlayerState } from '../../domain/scenarioPlayer.ts';
+import {
+  getPlaySequence,
+  getSequencePosition,
+  getStepOutcomeAt,
+  type PlayerState,
+} from '../../domain/scenarioPlayer.ts';
 import {
   ATTACKER_SIDE_NODE_TYPES,
   isDefendableStep,
+  isRecoveryStep,
   type GestureType,
   type Scenario,
   type ScenarioStep,
@@ -15,7 +21,9 @@ import type { IconStatus } from '../icons/types.ts';
  * - 「何が起きたか」をイラストの表情・色・目印だけで伝える（要件定義書 6：解説を隠しても因果が分かること）。
  *   状態の意味は要件定義書 4.2（改訂）の表に従う
  * - 状態はアセットが着いた時点で切り替える。鍵が飛んでいる途中でサーバーの金庫が開くと、因果が逆に見えるため
- * - 終わったステップの結果は積み重ねる。パスワードを盗まれた社員は、その後サーバーが守られても「被害」のまま残す
+ * - 終わったステップの結果は積み重ねる。パスワードを盗まれた社員は、その後サーバーが守られても「被害」のまま残す。
+ *   積み重ねるのは、再生するステップの一覧（getPlaySequence）で表示中より前のステップ。守れたときに再生しない
+ *   攻撃のステップ（脅迫文が届くなど）の結果を混ぜないため（ADR-020）
  * - 勝敗は再生ロジック（getStepOutcomeAt）の結果だけから決め、正解パーツを書き込まない（ADR-003）
  *
  * 規則（終わったステップごと）:
@@ -23,6 +31,8 @@ import type { IconStatus } from '../icons/types.ts';
  * - それ以外：攻撃者ではない両端のノードは danger（被害）。すり抜けなら、そのステップを守るはずのスロットは danger（突破）
  * - （ADR-019）「届いても被害にしない」ステップ（harmOnArrival: false）では、両端の状態を変えない。
  *   攻撃の入力が Web サイトに届いただけで、まだ何も起きていないことを表すため
+ * - （ADR-020）復旧のステップ（recovery: true）では、到着先のノードを protected（元に戻った）にする。出発点は変えない。
+ *   入口の機器など、それより前に被害を受けたほかのノードは被害のまま残す（戻したのはデータだけで、入られた事実は消えないため）
  * - 攻撃が始まってから止められるまで、攻撃者は danger（攻撃中）
  * - アセットは、ブロックされたら protected（無効化）。それ以外は normal のまま（被害はノードの表情で示し、
  *   着いた先のノードの目印とアセットの目印が重なって見づらくならないようにする）
@@ -81,12 +91,17 @@ export function getStageStatuses(scenario: Scenario, state: PlayerState, progres
   };
   setAttackers('danger');
 
-  const completedCount = progress === 'arrived' ? state.stepIndex + 1 : state.stepIndex;
-  for (let index = 0; index < completedCount; index += 1) {
+  const position = getSequencePosition(scenario, state);
+  const completedCount = progress === 'arrived' ? position + 1 : position;
+  for (const index of getPlaySequence(scenario, state).slice(0, completedCount)) {
     const step = scenario.steps[index];
     const outcome = getStepOutcomeAt(scenario, state, index);
     if (!step || !outcome) break;
 
+    if (isRecoveryStep(step)) {
+      nodes[step.to] = 'protected';
+      continue;
+    }
     const guardingSlotIds = getGuardingSlotIds(scenario, step);
 
     if (outcome === 'blocked') {
@@ -127,9 +142,12 @@ export function getStageStatuses(scenario: Scenario, state: PlayerState, progres
  * - すり抜け：上に加えて、突破されたスロットも揺らす。到着先が攻撃者で警告の輪が無い場合は、スロットに警告の輪を出す
  * - （ADR-019）届いても被害にしないステップでは、何も出さない（null）。輪が無いときは、着いた時点で区切りになる
  *   （MainScreen の hasSettled）ため、再生と結果パネルの進み方は変わらない
+ * - （ADR-020）復旧のステップでは、到着先（元に戻ったノード）から緑の輪（実線）を出す。揺らさない（被害ではないため）。
+ *   守れたときの再生の最後のステップになりうるため、結果パネルを出す合図になる輪を必ず返す
  */
 export interface ImpactRingTarget {
-  readonly kind: 'blocked' | 'damaged';
+  /** blocked：防いだ／damaged：被害を受けた／restored：元に戻った（ADR-020） */
+  readonly kind: 'blocked' | 'damaged' | 'restored';
   readonly target: { readonly type: 'node' | 'slot'; readonly id: string };
 }
 
@@ -149,6 +167,15 @@ export function getStepImpact(scenario: Scenario, state: PlayerState, progress: 
   const step = scenario.steps[state.stepIndex];
   const outcome = getStepOutcomeAt(scenario, state, state.stepIndex);
   if (!step || !outcome) return null;
+
+  if (isRecoveryStep(step)) {
+    return {
+      shakenNodeIds: [],
+      bouncedSlotIds: [],
+      shakenSlotIds: [],
+      rings: [{ kind: 'restored', target: { type: 'node', id: step.to } }],
+    };
+  }
 
   const guardingSlotIds = getGuardingSlotIds(scenario, step);
   if (outcome === 'blocked') {

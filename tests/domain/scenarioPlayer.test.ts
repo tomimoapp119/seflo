@@ -6,9 +6,13 @@ import {
   canGoPrev,
   createInitialPlayerState,
   getCaption,
+  getDecisiveStepIndex,
   getDefenseExplanations,
   getFailureDetails,
   getLastPlayableIndex,
+  getPlaySequence,
+  getSequencePosition,
+  getStepCounter,
   getStepDurationMs,
   getStepOutcome,
   getStepOutcomeAt,
@@ -19,12 +23,14 @@ import {
   type PlayerAction,
   type PlayerState,
 } from '../../src/domain/scenarioPlayer.ts';
-import type { Scenario } from '../../src/schemas/scenario.ts';
+import { loadBundledScenarios } from '../../src/data/loadScenarios.ts';
+import { isRecoveryStep, type Scenario } from '../../src/schemas/scenario.ts';
 import {
   createMultiSlotInput,
   createPhishingInputWith,
   multiSlotScenario,
   phishingScenario,
+  recoveryScenario,
   toScenario,
 } from '../fixtures/scenarioFixtures.ts';
 
@@ -33,7 +39,8 @@ import {
  *
  * 観点: 再生/一時停止 / 自動再生の停止位置 / 境界値 / 割り込み / フェーズ移動の条件 /
  *       防御選択と未配置ガード / 正解・誤答の判定と解説文 / 複数スロット / 防げた理由の説明を出す条件 /
- *       防げなかった理由の詳しい説明を出す条件
+ *       防げなかった理由の詳しい説明を出す条件 /
+ *       再生するステップの一覧（復旧のステップ：ADR-020。復旧のステップが無いシナリオでは今までと同じ）
  */
 
 const scenario = phishingScenario();
@@ -560,5 +567,101 @@ describe('任意のステップの見え方（getStepOutcomeAt）', () => {
     expect(getStepOutcomeAt(scenario, atDefend(), 0)).toBeNull();
     expect(getStepOutcomeAt(scenario, createInitialPlayerState(), scenario.steps.length)).toBeNull();
     expect(getStepOutcomeAt(scenario, createInitialPlayerState(), -1)).toBeNull();
+  });
+});
+
+describe('再生するステップの一覧（復旧のステップ：ADR-020）', () => {
+  const recovery = recoveryScenario();
+  /** 復旧のステップ（5つ目）の位置 */
+  const RECOVERY_INDEX = 4;
+
+  it('攻撃フェーズでは、復旧のステップを除いた攻撃の流れを再生し、最後（4つ目）で「攻撃を見た」になる', () => {
+    const start = createInitialPlayerState();
+    expect(getPlaySequence(recovery, start)).toEqual([0, 1, 2, 3]);
+    const end = run(recovery, [NEXT, NEXT, NEXT]);
+    expect(end).toMatchObject({ stepIndex: 3, hasWatchedAttack: true });
+    expect(canGoNext(recovery, end)).toBe(false);
+    // 「進む」をさらに押しても、復旧のステップには進まない
+    expect(run(recovery, [NEXT], end)).toBe(end);
+    expect(getLastPlayableIndex(recovery, end)).toBe(3);
+  });
+
+  it('自動再生も攻撃の流れの最後で止まり、そこで「再生」を押すと先頭からやり直す', () => {
+    const end = run(recovery, [{ type: 'play' }, TICK, TICK, TICK]);
+    expect(end).toMatchObject({ stepIndex: 3, isPlaying: false, hasWatchedAttack: true });
+    expect(run(recovery, [{ type: 'play' }], end)).toMatchObject({ stepIndex: 0, isPlaying: true, runId: end.runId + 1 });
+  });
+
+  it('検証で勝敗を決めるステップで止めたときは、その後に復旧のステップを再生してから結果を出す', () => {
+    const verifying = atVerify({ auth_gate: 'mfa' }, recovery);
+    expect(getPlaySequence(recovery, verifying)).toEqual([0, 1, 2, RECOVERY_INDEX]);
+    const blocked = run(recovery, [TICK, TICK], verifying);
+    expect(blocked).toMatchObject({ stepIndex: DECISIVE_INDEX, isPlaying: true });
+    expect(getStepOutcome(recovery, blocked)).toBe('blocked');
+    // 止めた場面ではまだ結果を出さない（元に戻す場面を見せてから出す）
+    expect(getVerifyResult(recovery, blocked)).toBeNull();
+    const restored = run(recovery, [TICK], blocked);
+    expect(restored).toMatchObject({ stepIndex: RECOVERY_INDEX, isPlaying: false });
+    expect(getStepOutcome(recovery, restored)).toBe('normal');
+    expect(getCaption(recovery, restored)).toBe('控えから元に戻す。');
+    expect(getVerifyResult(recovery, restored)?.outcome).toBe('protected');
+    expect(getDefenseExplanations(recovery, restored).map((entry) => entry.option.id)).toEqual(['mfa']);
+  });
+
+  it('復旧のステップからは、「戻る」で勝敗を決めるステップへ戻り、「進む」は押せない', () => {
+    const restored = run(recovery, [NEXT, NEXT, NEXT], atVerify({ auth_gate: 'mfa' }, recovery));
+    expect(restored.stepIndex).toBe(RECOVERY_INDEX);
+    expect(canGoNext(recovery, restored)).toBe(false);
+    expect(canGoPrev(restored)).toBe(true);
+    expect(run(recovery, [{ type: 'prev' }], restored).stepIndex).toBe(DECISIVE_INDEX);
+    expect(run(recovery, [{ type: 'play' }], restored)).toMatchObject({ stepIndex: 0, isPlaying: true });
+  });
+
+  it('検証で防げなかったときは、復旧のステップを再生せず、攻撃の流れの最後で結果を出す', () => {
+    const verifying = atVerify({ auth_gate: 'password_change' }, recovery);
+    expect(getPlaySequence(recovery, verifying)).toEqual([0, 1, 2, 3]);
+    const end = run(recovery, [TICK, TICK, TICK], verifying);
+    expect(end).toMatchObject({ stepIndex: 3, isPlaying: false });
+    expect(getVerifyResult(recovery, end)?.outcome).toBe('breached');
+  });
+
+  it('ステップの表示は、一覧の中の位置と、攻撃の流れのステップ数（どのフェーズでも分母は同じ）', () => {
+    expect(getStepCounter(recovery, createInitialPlayerState())).toEqual({ stepNumber: 1, totalSteps: 4 });
+    const restored = run(recovery, [NEXT, NEXT, NEXT], atVerify({ auth_gate: 'mfa' }, recovery));
+    expect(getStepCounter(recovery, restored)).toEqual({ stepNumber: 4, totalSteps: 4 });
+    const breached = run(recovery, [NEXT, NEXT, NEXT], atVerify({ auth_gate: 'password_change' }, recovery));
+    expect(getStepCounter(recovery, breached)).toEqual({ stepNumber: 4, totalSteps: 4 });
+  });
+
+  it('一覧に無い位置（reducer からは作られない）は、その前で一番近いステップとして扱い、例外にしない', () => {
+    const outside = { ...createInitialPlayerState(), stepIndex: RECOVERY_INDEX };
+    expect(getSequencePosition(recovery, outside)).toBe(3);
+    expect(getSequencePosition(recovery, { ...outside, stepIndex: -1 })).toBe(0);
+  });
+
+  it('複数スロットで、勝敗を決めるステップより後で止めたときは、止めたステップまで（復旧のステップは再生しない）', () => {
+    const multiRecovery = toScenario({
+      ...createMultiSlotInput(),
+      steps: [
+        ...createMultiSlotInput().steps,
+        { step: 5, from: 'server', to: 'pc', asset: 'restored_data', recovery: true, caption: '元に戻す。' },
+      ],
+    });
+    const laterBlock = atVerify({ gate1: 'password_change', gate2: 'backup' }, multiRecovery);
+    expect(getPlaySequence(multiRecovery, laterBlock)).toEqual([0, 1, 2]);
+    const decisiveBlock = atVerify({ gate1: 'mfa', gate2: 'password_change' }, multiRecovery);
+    expect(getPlaySequence(multiRecovery, decisiveBlock)).toEqual([0, 1, 4]);
+  });
+
+  it.each(
+    loadBundledScenarios()
+      .scenarios.filter((target) => !target.steps.some(isRecoveryStep))
+      .map((target) => [target.id, target] as const),
+  )('%s：復旧のステップが無いシナリオでは、今までと同じ一覧（先頭から、再生できる最後まで）になる', (_id, target) => {
+    const all = target.steps.map((_, index) => index);
+    expect(getPlaySequence(target, createInitialPlayerState())).toEqual(all);
+    expect(getStepCounter(target, createInitialPlayerState()).totalSteps).toBe(target.steps.length);
+    const correct = Object.fromEntries(target.defenseSlots.map((slot) => [slot.id, slot.correctDefenseId]));
+    expect(getPlaySequence(target, atVerify(correct, target))).toEqual(all.slice(0, getDecisiveStepIndex(target) + 1));
   });
 });

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/App.tsx';
+import { PALETTE } from '../../src/components/icons/palette.ts';
 import { REDUCED_MOTION_QUERY, WIDE_SCREEN_QUERY } from '../../src/hooks/useMediaQuery.ts';
 import type { ScenarioLoadResult } from '../../src/data/loadScenarios.ts';
 import { PROGRESS_STORAGE_KEY } from '../../src/data/progressStorage.ts';
@@ -28,7 +29,8 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  *   同梱のデータそのもの（一覧・2つ目〜5つ目のシナリオ）は、末尾の describe で確かめる
  *   （3つ目は、勝敗を決めるステップが1つ目にある：ADR-017。4つ目は、防御スロットが攻撃する側のノード
  *   （偽の Wi-Fi）の手前にあり、届いた先が「阻止された」になる：ADR-018。5つ目は、届いても被害にしない
- *   ステップがあり、正しい防御で止めると通販サイトが無事のまま残る：ADR-019）
+ *   ステップがあり、正しい防御で止めると通販サイトが無事のまま残る：ADR-019。6つ目は、守れたときだけ
+ *   元に戻す「復旧のステップ」を再生してから結果を出す：ADR-020）
  * - タイマーに頼らず、「進む」ボタンの手動操作で状態を進める（自動再生のタイマーはフックのテストで確かめる）
  * - Motion のアニメーションはテスト共通設定（tests/setup.ts）で即座に終わるため、到着後の状態は waitFor で待つ
  */
@@ -974,6 +976,7 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
       '差出人を偽るメールと送信元の認証',
       '偽の Wi-Fi の盗み見と通信の暗号化',
       'SQLインジェクションとプレースホルダ',
+      'ランサムウェアと切り離したバックアップ',
     ]);
   });
 
@@ -1502,5 +1505,143 @@ describe('同梱のシナリオ：SQLインジェクションとプレースホ�
     expect(document.querySelector('details[data-failure-detail="firewall"]')).toHaveTextContent(
       '名前の似た WAF（Web アプリケーションファイアウォール）は、通信の中身まで調べる、別の仕組みです。',
     );
+  });
+});
+
+describe('同梱のシナリオ：ランサムウェアと切り離したバックアップ（ADR-020）', () => {
+  const TITLE = 'ランサムウェアと切り離したバックアップ';
+  /** 攻撃の流れのステップ数（入口から入る → 持ち出す → 暗号化 → バックアップも暗号化 → 脅迫文）。守れたときも同じ数 */
+  const STEPS = 5;
+  /** 勝敗を決めるステップ（4つ目：ファイルサーバー → バックアップ） */
+  const DECISIVE = 4;
+  const OFFLINE = /ネットワークから切り離したバックアップ/;
+
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  /** 同梱のデータで開き、一覧から6つ目のシナリオを開く */
+  async function openRansomware() {
+    render(<App />);
+    fireEvent.click(screen.getByRole('link', { name: TITLE }));
+    await screen.findByRole('heading', { level: 2, name: TITLE });
+  }
+
+  /** 攻撃を最後まで見て防御配置へ進み、指定の防御で検証を始める（ステップ1のまま） */
+  function startVerifyWith(defense: RegExp) {
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    fireEvent.click(screen.getByRole('radio', { name: defense }));
+    click('防御を検証');
+  }
+
+  it('攻撃は5ステップ：持ち出し（2つ目）ではファイルサーバーの見た目は変わらず、3つ目で暗号化され、脅迫文で終わる', async () => {
+    await openRansomware();
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    click('再生');
+    await waitFor(() => expect(nodeButton('VPN機器')).toHaveAttribute('data-status', 'danger'));
+    click('一時停止');
+    clickNext(1);
+    expect(caption()).toHaveTextContent('ファイルサーバーの情報を、気付かれないように外へ持ち出します。');
+    await waitFor(() => expect(stage().querySelector('[data-progress]')).toHaveAttribute('data-progress', 'arrived'));
+    // 持ち出されても、ファイルは今までどおり開ける（気付けない）。揺れも警告の輪も出さない
+    expect(nodeButton('ファイルサーバー')).toHaveAttribute('data-status', 'normal');
+    expect(stage().querySelector('[data-shake]')).toBeNull();
+    clickNext(1);
+    expect(caption()).toHaveTextContent('ファイルサーバーのファイルを暗号化します。');
+    await waitFor(() => expect(nodeButton('ファイルサーバー')).toHaveAttribute('data-status', 'danger'));
+    clickNext(1);
+    await waitFor(() => expect(nodeButton('バックアップ')).toHaveAttribute('data-status', 'danger'));
+    clickNext(1);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
+    expect(stage().querySelector('[data-asset="ransom_note"]')).not.toBeNull();
+    // 攻撃フェーズでは、元に戻す場面を見せない
+    expect(stage().querySelector('[data-asset="restored_data"]')).toBeNull();
+    const lure = await screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
+    expect(lure.querySelector('[data-lure-mail]')).toBeNull();
+    expect(within(lure).getAllByRole('listitem')).toHaveLength(4);
+    expect(lure).toHaveTextContent('約3分の2は、VPN 機器でした');
+  });
+
+  it('防御の選択肢は3つ（切り離したバックアップ・毎日のバックアップ・クラウドと同期するフォルダ）', async () => {
+    await openRansomware();
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    for (const name of [OFFLINE, /毎日のバックアップ/, /クラウドと同期するフォルダ/]) {
+      expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('切り離したバックアップ：4つ目で止め、元に戻す場面を見てから成功の結果を出す。VPN機器は被害のまま残る', async () => {
+    await openRansomware();
+    startVerifyWith(OFFLINE);
+    clickNext(DECISIVE - 1);
+    expect(screen.getByText(`ステップ ${DECISIVE} / ${STEPS}`)).toBeInTheDocument();
+    expect(caption()).toHaveTextContent('バックアップには届きません！控えのファイルは、暗号化されずに残りました！');
+    await waitFor(() => expect(nodeButton('バックアップ')).toHaveAttribute('data-status', 'protected'));
+    expect(nodeButton('ファイルサーバー')).toHaveAttribute('data-status', 'danger');
+    // 止めた場面では、まだ結果を出さない（元に戻す場面が残っている）
+    expect(screen.getByRole('button', { name: '進む' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    clickNext(1);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
+    expect(caption()).toHaveTextContent('暗号化される前の控えから、ファイルを元に戻せました。ただ、持ち出された情報は戻りません。');
+    expect(stage().querySelector('[data-asset="restored_data"]')).not.toBeNull();
+    // 元に戻す通り道は、攻撃の赤い破線ではなく、防御と同じ緑の実線（色だけに頼らない）
+    const trail = stage().querySelector('[data-trail="recovery"]');
+    expect(trail).toHaveAttribute('stroke', PALETTE.safe.line);
+    expect(trail).not.toHaveAttribute('stroke-dasharray');
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御成功！シナリオクリア');
+    expect(nodeButton('ファイルサーバー')).toHaveAttribute('data-status', 'protected');
+    expect(nodeButton('バックアップ')).toHaveAttribute('data-status', 'protected');
+    expect(nodeButton('攻撃者')).toHaveAttribute('data-status', 'protected');
+    expect(nodeButton('VPN機器')).toHaveAttribute('data-status', 'danger');
+    expect(stage().querySelector('[data-asset="ransom_note"]')).toBeNull();
+
+    const panel = screen.getByRole('region', { name: 'なぜネットワークから切り離したバックアップで防げたのか' });
+    expect(panel).toHaveTextContent('持ち出された情報は戻らず、公開するという脅しは止められません。');
+    const detail = panel.querySelector<HTMLElement>('details[data-caution-detail]');
+    if (!detail) throw new Error('気を付けることの詳しい説明の欄がありません');
+    expect(detail).not.toHaveAttribute('open');
+    expect(within(detail).getByText('バックアップがあれば、ほかの守りは要らないの？').tagName).toBe('SUMMARY');
+    expect(within(detail).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
+    expect(detail).toHaveTextContent('身代金を払っても、データが戻る保証はありません。');
+    expect(JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null')).toEqual({
+      schemaVersion: 1,
+      clearedScenarioIds: ['ransomware-offline-backup'],
+    });
+  });
+
+  it.each([
+    [/毎日のバックアップ/, 'daily_backup', 'なぜ毎日取っていたのに、戻せなかったの？', 'ネットワークにつながったままでした'],
+    [/クラウドと同期するフォルダ/, 'cloud_sync', 'なぜクラウドにもあったのに、戻せなかったの？', 'クラウドの中身も置き換わりました'],
+  ])('%s：控えまで暗号化され、脅迫文まで進んでから、失敗の結果と閉じた理由の欄を出す', async (defense, optionId, summary, reason) => {
+    await openRansomware();
+    startVerifyWith(defense);
+    clickNext(DECISIVE - 1);
+    expect(caption()).toHaveTextContent('この備えでは、控えにも届いてしまいます。控えのファイルまで暗号化されます！');
+    await waitFor(() => expect(slotButton()).toHaveAttribute('data-status', 'danger'));
+    expect(nodeButton('バックアップ')).toHaveAttribute('data-status', 'danger');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    clickNext(1);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    expect(stage().querySelector('[data-asset="ransom_note"]')).not.toBeNull();
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御失敗…攻撃を防げませんでした');
+    expect(result).toHaveTextContent(reason);
+    expect(nodeButton('ファイルサーバー')).toHaveAttribute('data-status', 'danger');
+    const details = document.querySelector<HTMLElement>(`details[data-failure-detail="${optionId}"]`);
+    if (!details) throw new Error('防げなかった理由の欄がありません');
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText(summary).tagName).toBe('SUMMARY');
+    expect(within(details).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
+    // 誤答で答えを見せない（正解のパーツの名前を出さない）
+    expect(details).not.toHaveTextContent('切り離した');
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
   });
 });

@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { loadBundledScenarios } from '../../src/data/loadScenarios.ts';
-import { TEXT_LIMITS, isDefendableStep, isReservedExampleHost, parseScenario } from '../../src/schemas/scenario.ts';
+import {
+  TEXT_LIMITS,
+  isDefendableStep,
+  isRecoveryStep,
+  isReservedExampleHost,
+  parseScenario,
+} from '../../src/schemas/scenario.ts';
 import {
   createMultiSlotInput,
   createPhishingInput,
   createPhishingInputWith,
+  createRecoveryInput,
   type ScenarioDraft,
 } from '../fixtures/scenarioFixtures.ts';
 
@@ -18,6 +25,8 @@ import {
  *       防げなかった理由の詳しい説明（failureDetail：省略・正解ではないパーツだけ・件数と文字数）/
  *       ステップの初めのしぐさ（gesture：省略・用意された値だけ）/
  *       届いても被害にしないステップ（harmOnArrival：false だけ・通常のステップだけ：ADR-019）/
+ *       復旧のステップ（recovery：true だけ・通常のステップだけ・勝敗を決めるステップより後・攻撃する側を両端にしない・
+ *       harmOnArrival と一緒に書かない・守れたときの流れは攻撃の流れより長くしない：ADR-020）/
  *       一覧の並び順（order：必須・1 以上の整数。ファイルをまたいだ重複は読み込みのテストで確かめる）
  */
 
@@ -230,6 +239,98 @@ describe('parseScenario：届いても被害にしないステップ（steps[].h
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.issues.some((issue) => issue.path.startsWith('steps.2'))).toBe(true);
+  });
+});
+
+/** 復旧のステップがある入力を、1か所だけ書き換えたもの */
+function createRecoveryInputWith(mutate: (draft: ScenarioDraft) => void): ScenarioDraft {
+  const draft = createRecoveryInput();
+  mutate(draft);
+  return draft;
+}
+
+describe('parseScenario：復旧のステップ（steps[].recovery：ADR-020）', () => {
+  it('勝敗を決めるステップより後の通常のステップには true を書け、省略もできる', () => {
+    const result = parseScenario(createRecoveryInput());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.scenario.steps.map(isRecoveryStep)).toEqual([false, false, false, false, true]);
+    expect(parseScenario(createPhishingInput()).ok).toBe(true);
+  });
+
+  it('false は拒否する（省略と同じ意味になり、書き方が2通りになるため）', () => {
+    expectIssueAt(
+      createRecoveryInputWith((draft) => {
+        draft.steps[4].recovery = false;
+      }),
+      'steps.4.recovery',
+    );
+  });
+
+  it('防御で止まりうるステップには書けない（止める場面と元に戻す場面を兼ねると、勝敗と演出が食い違うため）', () => {
+    const result = parseScenario(
+      createPhishingInputWith((draft) => {
+        draft.steps[2].recovery = true;
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues.some((issue) => issue.path.startsWith('steps.2'))).toBe(true);
+  });
+
+  it('勝敗を決めるステップより前には書けない（守れたときも再生されないため）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.steps[0].recovery = true;
+        draft.steps[0].from = 'server';
+      }),
+      'steps.0.recovery',
+    );
+  });
+
+  it('両端に攻撃する側のノードを指定できない（攻撃者へ元に戻す場面は無いため）', () => {
+    expectIssueAt(
+      createRecoveryInputWith((draft) => {
+        draft.steps[4].to = 'attacker';
+      }),
+      'steps.4.to',
+    );
+    expectIssueAt(
+      createRecoveryInputWith((draft) => {
+        draft.steps[4].from = 'attacker';
+      }),
+      'steps.4.from',
+    );
+  });
+
+  it('harmOnArrival と一緒に書けない（復旧のステップは、もともと被害にしないため）', () => {
+    expectIssueAt(
+      createRecoveryInputWith((draft) => {
+        draft.steps[4].harmOnArrival = false;
+      }),
+      'steps.4.harmOnArrival',
+    );
+  });
+
+  it('守れたときの流れが攻撃の流れより長いと拒否する（ステップの表示の分子が分母を超えるため）', () => {
+    // 守れたとき：1〜3 と 5・6（5 ステップ）／攻撃の流れ：1〜4（4 ステップ）
+    const result = parseScenario(
+      createRecoveryInputWith((draft) => {
+        draft.steps.push({ ...draft.steps[4], step: 6 });
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues).toContainEqual({
+      path: 'steps',
+      message:
+        '守れたときの流れ（5 ステップ）が、攻撃の流れ（4 ステップ）より長くなっています。ステップの表示の分母を超えるため、復旧のステップを減らしてください',
+    });
+  });
+
+  it('同梱のランサムウェアのシナリオには、復旧のステップが最後に1つだけある', () => {
+    const ransomware = loadBundledScenarios().scenarios.find((item) => item.id === 'ransomware-offline-backup');
+    expect(ransomware?.steps.map(isRecoveryStep)).toEqual([false, false, false, false, false, true]);
   });
 });
 

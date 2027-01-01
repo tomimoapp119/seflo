@@ -7,6 +7,8 @@ import type { StagePoint } from './stageGeometry.ts';
  * 設計意図:
  * - ブロック（kind="blocked"）は緑の実線、被害（kind="damaged"）は赤の破線で描く。防御＝実線・攻撃＝破線の
  *   使い分け（要件定義書 4.3）に合わせ、色だけに頼らない
+ * - 元に戻った（kind="restored"：復旧のステップ。ADR-020）は、守れた結果なのでブロックと同じ緑の実線にする。
+ *   輪が出る場所（スロットかノードか）と、ノードの守られた目印（緑の盾）で、防いだ場面と見分けられる
  * - 輪が消えたら onEnd で知らせる。結果パネルはこの合図を待って出す（衝撃波を見る前に、結果パネルへの
  *   フォーカス移動でステージが画面外へスクロールしないようにするため：ADR-010）
  * - OS で「動きを減らす」が有効なら、輪を広げずにその場でフェードアウトだけさせる（要件定義書 4.3）
@@ -17,7 +19,7 @@ import type { StagePoint } from './stageGeometry.ts';
 export const IMPACT_DURATION_S = 0.6;
 
 interface ImpactRingProps {
-  kind: 'blocked' | 'damaged';
+  kind: 'blocked' | 'damaged' | 'restored';
   point: StagePoint;
   /** 輪の最初の直径（ステージの幅に対する割合）。対象のノード・スロットと同じ大きさを渡す */
   size: number;
@@ -26,7 +28,7 @@ interface ImpactRingProps {
 }
 
 export function ImpactRing({ kind, point, size, reducedMotion, onEnd }: ImpactRingProps) {
-  const lineClass = kind === 'blocked' ? 'border-solid border-emerald-500' : 'border-dashed border-red-500';
+  const lineClass = kind === 'damaged' ? 'border-dashed border-red-500' : 'border-solid border-emerald-500';
   return (
     <motion.span
       aria-hidden="true"

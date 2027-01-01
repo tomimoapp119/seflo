@@ -11,18 +11,18 @@
 ## 技術スタック・開発フェーズ
 - React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 + Motion 15 + Zod 4
 - テスト：Vitest 5 + Testing Library + jsdom。CI は Node.js 24
-- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。Phase 2 の Issue（#4 のしぐさ・シナリオ一覧画面・#6 の中継型のフィッシングとパスキー・#5 の送信元の認証）と、2-2 の中間者攻撃（偽の Wi-Fi と通信の暗号化）・SQLインジェクション（プレースホルダ）は対応済み（ADR-013・ADR-015・ADR-016・ADR-017・ADR-018・ADR-019）。2-2 に残るランサムウェアと DDoS は、今の仕組みでは描けないため、仕組みを広げる計画から始める（要件定義書 5）
+- 完全静的サイト（Cloudflare Pages 無料枠想定）。**Stage 2**（公開済み：https://seflo.pages.dev 。公開前ゲートは [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) で完了）。`main` はブランチ保護（CI 必須）のため、作業ブランチ → プルリクエストで入れる。Phase 2 の Issue（#4 のしぐさ・シナリオ一覧画面・#6 の中継型のフィッシングとパスキー・#5 の送信元の認証）と、2-2 の中間者攻撃（偽の Wi-Fi と通信の暗号化）・SQLインジェクション（プレースホルダ）・ランサムウェア（切り離したバックアップ）は対応済み（ADR-013・ADR-015・ADR-016・ADR-017・ADR-018・ADR-019・ADR-020）。2-2 に残る DDoS は、大量の通信を同時に動かす演出が要り、今の仕組みでは描けないため、仕組みを広げる計画から始める（要件定義書 5）
 
 ## 主なファイル
 - `src/schemas/scenario.ts`：シナリオの Zod スキーマ・相互チェック・SVG が用意されている値の一覧（`NODE_TYPES` 等）・攻撃する側のノードの種類（`ATTACKER_SIDE_NODE_TYPES`）
 - `src/data/scenarios/*.json`：シナリオ本体（置くだけで自動登録。ファイル名＝`id`。一覧の並びは `order`）／`src/data/loadScenarios.ts`：読み込みと検証・`order` の順に並べる
-- `src/domain/scenarioPlayer.ts`：再生の状態遷移（純粋な reducer）と、勝敗・解説文などのセレクター
+- `src/domain/scenarioPlayer.ts`：再生の状態遷移（純粋な reducer）と、勝敗・解説文などのセレクター。再生するステップの一覧（`getPlaySequence`）とステップの表示（`getStepCounter`）も置く（ADR-020）
 - `src/hooks/useScenarioPlayer.ts`：タイマーだけを持つ薄いフック
 - `src/components/icons/`：SVG イラスト。`IconFrame.tsx`（共通の外枠・状態の目印）、`palette.ts`（使ってよい色）、`registry.ts`（名前→SVG の対応表。しぐさの吹き出しは `GESTURE_VISUALS`）
 - `src/App.tsx`：URL の `#` で一覧・学習画面・エラー画面を出し分け、進捗（`useProgress`）を持って両方の画面へ配る／`src/navigation/appRoute.ts`：`#` の読み取り・出す画面・タブの題名（純粋関数：ADR-015）
 - `src/components/ScenarioListScreen.tsx`：シナリオ一覧（シナリオが2つ以上のときのトップ）
 - `src/components/MainScreen.tsx`：メイン学習画面。表示だけの状態（再生を始めたか・アセットが着いたか・ポップアップ）を持つ。クリアの記録は `App` から受け取る
-- `src/components/stage/`：ステージ。`stageGeometry.ts`（座標・弧・スロット位置・アセットの経路・しぐさの吹き出しの位置）、`stageStatus.ts`（イラストの状態と、着いた瞬間の演出・しぐさを出すかの規則）は純粋関数（ADR-009 / ADR-010 / ADR-013）。`StepGesture.tsx`：しぐさの吹き出し
+- `src/components/stage/`：ステージ。`stageGeometry.ts`（座標・弧・スロット位置・アセットの経路・しぐさの吹き出しの位置・「防御スロット」の名札の置き場所と、文字の大きさの見積もり `TEXT_ESTIMATES`）、`stageStatus.ts`（イラストの状態と、着いた瞬間の演出・しぐさを出すかの規則）は純粋関数（ADR-009 / ADR-010 / ADR-013）。`StepGesture.tsx`：しぐさの吹き出し
 - `src/components/controls/`：再生バー・防御パーツの選択・結果パネル／`src/components/layout/`：ヘッダー・フェーズ表示・フッター（情報の扱い・窓口）／`src/config/support.ts`：問題報告の窓口（Issue の URL）／`src/components/ui/`：ボタンの見た目・フォーカス
 - `src/hooks/useMediaQuery.ts`（画面幅・動きを減らす設定）、`src/hooks/usePlayerKeyboard.ts`（Space・←→）、`src/hooks/useLocationHash.ts`（`#` の購読）、`src/hooks/useScreenEntryFocus.ts`（画面を切り替えた後の見出しへのフォーカス）
 - `src/data/progressStorage.ts`（進捗の保存形式・検証・読み書き）／`src/hooks/useProgress.ts`（`App` から使うフック）
@@ -51,8 +51,9 @@ npm audit --omit=dev --audit-level=high  # 依存の脆弱性監査
 - 防げた理由（`explainer`）は正解のパーツにだけ書き、成功したときだけ出す（誤答で答えを見せない）。防御が万能だと誤解させないよう `caution` を添える。`caution` の「なぜ？」を掘り下げる `cautionDetail` は、はじめは閉じた欄で出す（ADR-012）。
 - 偽メールの見本のアドレス・リンク先は、例示用のドメイン（example.com・〇〇.example など）だけを使う。スキーマが検査する。見本は押せる要素にしない（ADR-011）。リンク（`linkLabel`・`linkUrl`）は2つとも書くか、2つとも省く（ADR-017）。
 - 防御を選ぶ前に見える文と、誤答のときに出す文に、正解のパーツの名前（かっこの中の略語も）を書かない。同梱の全シナリオで `tests/data/loadScenarios.test.ts` が検査する。全シナリオ共通の部品の文言（結果パネルの見出しなど）は、どのシナリオの被害にも当てはまる言い方にする（ADR-017）。
-- 攻撃者が用意したノード（偽サイト・偽の Wi-Fi など）は攻撃する側の種類にし、状態は攻撃者と同じ規則にする（届いても被害にしない）。防御スロットは攻撃する側のノードの手前にも置ける（ADR-018）。縦並びの高さはノード3つ分で止め、4つ以上は段とイラストを同じ割合で縮める。同梱の全シナリオで重ならないことをテストで確かめる（ADR-016）。テストは名前の幅を見積もりで測るため、名前の長いノードはブラウザのスマホの幅でも確かめる（ADR-017）。ノードの絵は右上を空け、防御配置の「防御スロット」の名札が絵に重ならないかもスマホの幅で確かめる（テストは見ない：ADR-018）。
-- 攻撃の入力が届いただけで、まだ何も起きていないステップには `harmOnArrival: false` を付け、届いても被害にしない（状態も演出も変えない）。書けるのは防御で止まりうるステップではない通常のステップだけ。どのステップに付けるかはシナリオ JSON で決める（ADR-019）。
+- 攻撃者が用意したノード（偽サイト・偽の Wi-Fi など）は攻撃する側の種類にし、状態は攻撃者と同じ規則にする（届いても被害にしない）。防御スロットは攻撃する側のノードの手前にも置ける（ADR-018）。縦並びの高さはノード3つ分で止め、4つ以上は段とイラストを同じ割合で縮める。同梱の全シナリオで重ならないことをテストで確かめる（ADR-016）。テストは名前の幅を見積もりで測るため、名前の長いノードはブラウザのスマホの幅でも確かめる（ADR-017）。ノードの絵は右上（状態の目印の場所）を空ける（ADR-018）。防御配置の「防御スロット」の名札は、一番狭いステージでの見積もり（`TEXT_ESTIMATES`）で、ノードの絵の枠・名前・ほかのスロットに重ならない場所を計算で選び、同梱の全シナリオでテストする。ステージの余白や、名札・名前の文字の大きさを変えたら、見積もりをブラウザで測り直す（ADR-020）。
+- 攻撃の入力が届いただけで、まだ何も起きていないステップには `harmOnArrival: false` を付け、届いても被害にしない（状態も演出も変えない）。書けるのは防御で止まりうるステップではない通常のステップだけ。どのステップに付けるかはシナリオ JSON で決める（ADR-019）。元のデータを変えずに写し取るだけで、被害を受けた側が気付けないステップ（ランサムウェアの持ち出し）にも使える（ADR-020）。
+- 防げたときに「元に戻す」ところを見せるステップは `recovery: true`（復旧のステップ）にする。勝敗を決めるステップで止まったときだけ再生し、攻撃フェーズと失敗では飛ばす。次へ・前へ・自動再生・ステップの表示は、再生するステップの一覧（`getPlaySequence`）で決め、`stepIndex` は `steps` の位置のまま。分母は攻撃の流れのステップ数で、守れたときの流れはそれを超えられない（スキーマが検査する）。復旧のステップが無いシナリオでは、一覧が今までの順番と同じになることを全シナリオでテストする（ADR-020）。
 - しぐさ（ステップの `gesture`）はシナリオ JSON で指定し、吹き出しは移動の時間の中で見せる（1ステップの長さ・着いた後の時間を変えない）。偽のログイン画面の見本には、文字・実在のロゴ・アドレスを描かない（ADR-013）。
 - ステップ再生の状態遷移は純粋な reducer に置き、`useScenarioPlayer` はタイマーだけを持つ（ADR-004）。
 - 画面は URL の `#` の後ろだけで決める（一覧 `#/`・学習画面 `#/scenario/<id>`）。ルーターのライブラリは使わない。シナリオが1つだけの間は一覧を飛ばす。シナリオの `order`（一覧の並び）はファイルをまたいで重ねない。`id` は進捗と URL に使うため公開後に変えない（ADR-015）。
