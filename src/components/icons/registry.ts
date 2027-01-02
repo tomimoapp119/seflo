@@ -1,7 +1,11 @@
 import type { ComponentType } from 'react';
 import type { AssetType, DefenseIcon, GestureType, NodeType } from '../../schemas/scenario.ts';
+import { AccessRequestAsset } from './AccessRequestAsset.tsx';
+import { AttackOrderAsset } from './AttackOrderAsset.tsx';
 import { AttackerIcon } from './AttackerIcon.tsx';
 import { BackupStorageIcon } from './BackupStorageIcon.tsx';
+import { BotnetIcon } from './BotnetIcon.tsx';
+import { CdnIcon } from './CdnIcon.tsx';
 import { CloudSyncIcon } from './CloudSyncIcon.tsx';
 import { DailyBackupIcon } from './DailyBackupIcon.tsx';
 import { EmployeePcIcon } from './EmployeePcIcon.tsx';
@@ -25,6 +29,7 @@ import { RansomNoteAsset } from './RansomNoteAsset.tsx';
 import { RansomwareAsset } from './RansomwareAsset.tsx';
 import { RestoredDataAsset } from './RestoredDataAsset.tsx';
 import { SenderAuthIcon } from './SenderAuthIcon.tsx';
+import { ServerUpgradeIcon } from './ServerUpgradeIcon.tsx';
 import { StolenPasswordAsset } from './StolenPasswordAsset.tsx';
 import { StolenSessionAsset } from './StolenSessionAsset.tsx';
 import { TlsEncryptionIcon } from './TlsEncryptionIcon.tsx';
@@ -32,6 +37,7 @@ import { VaultServerIcon } from './VaultServerIcon.tsx';
 import { VirusScanIcon } from './VirusScanIcon.tsx';
 import { VpnGatewayIcon } from './VpnGatewayIcon.tsx';
 import { WebServerIcon } from './WebServerIcon.tsx';
+import { WebServiceIcon } from './WebServiceIcon.tsx';
 import { WifiKeyIcon } from './WifiKeyIcon.tsx';
 import type { GestureVisualProps, StatusIconProps } from './types.ts';
 
@@ -56,6 +62,8 @@ export const NODE_ICONS = {
   vpn_gateway: VpnGatewayIcon,
   file_server: FileServerIcon,
   backup_storage: BackupStorageIcon,
+  botnet: BotnetIcon,
+  web_service: WebServiceIcon,
 } satisfies Record<NodeType, IconComponent>;
 
 export const DEFENSE_ICON_COMPONENTS = {
@@ -72,6 +80,8 @@ export const DEFENSE_ICON_COMPONENTS = {
   offline_backup: OfflineBackupIcon,
   daily_backup: DailyBackupIcon,
   cloud_sync: CloudSyncIcon,
+  cdn: CdnIcon,
+  server_upgrade: ServerUpgradeIcon,
 } satisfies Record<DefenseIcon, IconComponent>;
 
 export const ASSET_ICONS = {
@@ -84,6 +94,8 @@ export const ASSET_ICONS = {
   ransomware: RansomwareAsset,
   ransom_note: RansomNoteAsset,
   restored_data: RestoredDataAsset,
+  attack_order: AttackOrderAsset,
+  access_request: AccessRequestAsset,
 } satisfies Record<AssetType, IconComponent>;
 
 /** steps[].gesture → しぐさの吹き出し（状態を持たないため、ほかの対応表と型を分ける） */

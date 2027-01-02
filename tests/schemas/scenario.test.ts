@@ -27,6 +27,7 @@ import {
  *       届いても被害にしないステップ（harmOnArrival：false だけ・通常のステップだけ：ADR-019）/
  *       復旧のステップ（recovery：true だけ・通常のステップだけ・勝敗を決めるステップより後・攻撃する側を両端にしない・
  *       harmOnArrival と一緒に書かない・守れたときの流れは攻撃の流れより長くしない：ADR-020）/
+ *       一斉に押し寄せるステップ（swarm：true だけ・どちらの形のステップにも書ける・しぐさと一緒に書かない：ADR-022）/
  *       一覧の並び順（order：必須・1 以上の整数。ファイルをまたいだ重複は読み込みのテストで確かめる）
  */
 
@@ -239,6 +240,38 @@ describe('parseScenario：届いても被害にしないステップ（steps[].h
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.issues.some((issue) => issue.path.startsWith('steps.2'))).toBe(true);
+  });
+});
+
+describe('parseScenario：一斉に押し寄せるステップ（steps[].swarm：ADR-022）', () => {
+  it('省略でき、通常のステップにも、防御で止まりうるステップにも true を書ける', () => {
+    const result = parseScenario(
+      createPhishingInputWith((draft) => {
+        draft.steps[0].swarm = true;
+        draft.steps[2].swarm = true;
+      }),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.scenario.steps.map((step) => step.swarm)).toEqual([true, undefined, true, undefined]);
+  });
+
+  it('false は拒否する（省略と同じ意味になり、書き方が2通りになるため）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.steps[0].swarm = false;
+      }),
+      'steps.0.swarm',
+    );
+  });
+
+  it('しぐさ（gesture）と一緒に書けない（出発をずらすと、しぐさを見せ終える前に出発するものが出るため）', () => {
+    expectIssueAt(
+      createPhishingInputWith((draft) => {
+        draft.steps[1].swarm = true;
+      }),
+      'steps.1.swarm',
+    );
   });
 });
 

@@ -7,6 +7,7 @@ import {
   distanceInUnits,
   estimateNodeLabelBox,
   findTAwayFrom,
+  getAssetCopies,
   getAssetMotion,
   getGesturePlacement,
   getPopupPlacement,
@@ -15,6 +16,9 @@ import {
   pointOnPath,
   radiusInUnits,
   subPath,
+  SWARM_ASSET_SCALE,
+  SWARM_COPY_COUNT,
+  SWARM_STAGGER_SHARE,
   toSvgPathData,
   TEXT_ESTIMATES,
   type StageLayout,
@@ -33,7 +37,9 @@ import { createPhishingInputWith, multiSlotScenario, phishingScenario, toScenari
  *       しぐさ（ADR-013：出発点で待ってから同じ経路を動く・吹き出しはノード・名前・経路と重ならずステージに収まる）/
  *       持ち出しの弧が社員のPCと名前に重ならない /
  *       同梱のすべてのシナリオで、スロット・吹き出し・アセットの通り道がノードと名前に重ならない（ADR-016）/
- *       防御配置の「防御スロット」の名札の置き場所（ADR-020：一番狭いステージで、ノードの絵の枠・名前・ほかのスロットに重ならない）
+ *       防御配置の「防御スロット」の名札の置き場所（ADR-020：一番狭いステージで、ノードの絵の枠・名前・ほかのスロットに重ならない）/
+ *       一斉に押し寄せるステップ（ADR-022：ふつうのステップは今までどおり1つ・群れは出発をずらして最後の1つが同じ時刻に着く・
+ *       出発で広がり着くと寄り集まる・止められると全部スロットの手前で戻る・ステージに収まり、ほかのノードと名前に重ならない）
  */
 
 const scenario = phishingScenario();
@@ -502,6 +508,32 @@ describe.each(bundledCases)('同梱のシナリオの配置（%s・%s）', (_id,
       }
     });
   });
+
+  it('一斉に押し寄せるアセット（ADR-022）は、ステージに収まり、両端ではないノードとその名前に重ならない', () => {
+    target.steps.forEach((step, index) => {
+      if (!step.swarm) return;
+      const others = Object.entries(layout.nodes).filter(([id]) => id !== step.from && id !== step.to);
+      for (const outcome of ['normal', 'blocked'] as const) {
+        const motion = getAssetMotion(target, layout, index, outcome);
+        if (!motion) throw new Error('動きがありません');
+        for (const copy of getAssetCopies(target, layout, index, motion)) {
+          const half = assetHalf * copy.scale;
+          for (const point of copy.motion.points) {
+            const unit = toUnitPoint(point, layout);
+            expect(unit.x - half).toBeGreaterThanOrEqual(0);
+            expect(unit.x + half).toBeLessThanOrEqual(stageWidth);
+            expect(unit.y - half).toBeGreaterThanOrEqual(0);
+            expect(unit.y + half).toBeLessThanOrEqual(stageHeight);
+            const asset = { cx: unit.x, cy: unit.y, halfWidth: half, halfHeight: half };
+            for (const [id, node] of others) {
+              expect(rectsOverlap(asset, nodeRect(node, layout)), `ステップ${step.step}が${id}に重なる`).toBe(false);
+              expect(rectsOverlap(asset, labelRect(node, layout)), `ステップ${step.step}が${id}の名前に重なる`).toBe(false);
+            }
+          }
+        }
+      }
+    });
+  });
 });
 
 /** 2つの四角形が重なるか（辺が触れるだけなら重ならない） */
@@ -587,6 +619,106 @@ describe.each(bundledCases)('同梱のシナリオの名札（%s・%s：ADR-020�
         const square = { left: center.x - glow, top: center.y - glow, right: center.x + glow, bottom: center.y + glow };
         expect(boxesOverlap(box, square)).toBe(false);
       }
+    }
+  });
+});
+
+describe('ふつうのステップのアセット（ADR-022）', () => {
+  it.each(bundledCases)('%s・%s：群れではないステップは、今までどおり動き1つを、そのままの大きさで返す', (_id, orientation, target) => {
+    const layout = computeStageLayout(target, orientation);
+    target.steps.forEach((step, index) => {
+      if (step.swarm) return;
+      const motion = getAssetMotion(target, layout, index, 'normal');
+      if (!motion) throw new Error('動きがありません');
+      expect(getAssetCopies(target, layout, index, motion)).toEqual([{ motion, scale: 1 }]);
+    });
+  });
+});
+
+describe.each(['horizontal', 'vertical'] as const)('一斉に押し寄せるステップ（%s：ADR-022）', (orientation) => {
+  const ddos = loadBundledScenarios().scenarios.find((item) => item.id === 'ddos-cdn');
+  if (!ddos) throw new Error('同梱のシナリオ ddos-cdn がありません');
+  const swarmIndex = ddos.steps.findIndex((step) => step.swarm);
+  const layout = computeStageLayout(ddos, orientation);
+  const motionOf = (outcome: 'normal' | 'blocked') => {
+    const motion = getAssetMotion(ddos, layout, swarmIndex, outcome);
+    if (!motion) throw new Error('動きがありません');
+    return motion;
+  };
+  /** 待つ区間を除いた、動き出してからの点と時刻（出発をずらしたものは、初めの1点が「出発点で待つ」区間） */
+  const moving = (copy: { motion: { points: readonly StagePoint[]; times: readonly number[] } }, motion: { points: readonly StagePoint[] }) => {
+    const waits = copy.motion.points.length - motion.points.length;
+    return { points: copy.motion.points.slice(waits), times: copy.motion.times.slice(waits) };
+  };
+
+  it('同梱のシナリオに、群れのステップが1つある（勝敗を決めるステップ）', () => {
+    expect(swarmIndex).toBeGreaterThanOrEqual(0);
+    expect(ddos.steps[swarmIndex]).toHaveProperty('blockedBy');
+  });
+
+  it('決まった数を小さめで返し、最後の1つは元の動きと同じ道を通り、1つのときと同じ時刻に着く', () => {
+    const motion = motionOf('normal');
+    const copies = getAssetCopies(ddos, layout, swarmIndex, motion);
+    expect(copies).toHaveLength(SWARM_COPY_COUNT);
+    for (const copy of copies) {
+      expect(copy.scale).toBe(SWARM_ASSET_SCALE);
+      expect(copy.motion.trail).toEqual(motion.trail);
+    }
+    const last = copies[copies.length - 1];
+    if (!last) throw new Error('アセットがありません');
+    const lastMoving = moving(last, motion);
+    lastMoving.points.forEach((point, index) => {
+      expect(point.x).toBeCloseTo(motion.points[index]?.x ?? Number.NaN, 6);
+      expect(point.y).toBeCloseTo(motion.points[index]?.y ?? Number.NaN, 6);
+    });
+    expect(last.motion.times[last.motion.times.length - 1]).toBeCloseTo(1, 9);
+  });
+
+  it('出発を少しずつずらし、1つ1つは同じ長さの時間で動く（時刻は 0 から始まり、戻らない）', () => {
+    const motion = motionOf('normal');
+    getAssetCopies(ddos, layout, swarmIndex, motion).forEach((copy, order) => {
+      const { times } = copy.motion;
+      expect(times[0]).toBe(0);
+      for (let index = 1; index < times.length; index += 1) {
+        expect(times[index]).toBeGreaterThanOrEqual(times[index - 1] ?? 0);
+      }
+      const departure = (SWARM_STAGGER_SHARE * order) / (SWARM_COPY_COUNT - 1);
+      const travel = moving(copy, motion).times;
+      expect(travel[0]).toBeCloseTo(departure, 9);
+      expect(travel[travel.length - 1]).toBeCloseTo(departure + (1 - SWARM_STAGGER_SHARE), 9);
+    });
+  });
+
+  it('出発のときは横に広がり、着くときは寄り集まる（一点には重ねない）', () => {
+    const motion = motionOf('normal');
+    const copies = getAssetCopies(ddos, layout, swarmIndex, motion).map((copy) => moving(copy, motion).points);
+    const spread = (pick: (points: readonly StagePoint[]) => StagePoint | undefined) => {
+      const points = copies.map(pick).filter((point): point is StagePoint => point !== undefined);
+      return Math.max(...points.flatMap((a) => points.map((b) => distanceInUnits(a, b, layout.metrics))));
+    };
+    const atStart = spread((points) => points[0]);
+    const atEnd = spread((points) => points[points.length - 1]);
+    expect(atEnd).toBeGreaterThan(0);
+    expect(atStart).toBeGreaterThan(atEnd);
+  });
+
+  it('止められると、どれもスロットより先へは進まず、手前で弾き返される', () => {
+    const motion = motionOf('blocked');
+    const slot = Object.values(layout.slots)[0];
+    const target = layout.nodes[ddos.steps[swarmIndex]?.to ?? ''];
+    if (!slot || !target) throw new Error('スロットか到着先がありません');
+    const slotRadius = radiusInUnits(layout.metrics.slotSize, layout.metrics);
+    const nearestAllowed = distanceInUnits(slot.point, target, layout.metrics) - slotRadius;
+    for (const copy of getAssetCopies(ddos, layout, swarmIndex, motion)) {
+      for (const point of copy.motion.points) {
+        expect(distanceInUnits(point, target, layout.metrics)).toBeGreaterThan(nearestAllowed);
+      }
+      const { points } = copy.motion;
+      const hit = points[points.length - 2];
+      const bounce = points[points.length - 1];
+      if (!hit || !bounce) throw new Error('点が足りません');
+      // 弾き返しの点は、当たった点より到着先から遠い（来た方向へ戻る）
+      expect(distanceInUnits(bounce, target, layout.metrics)).toBeGreaterThan(distanceInUnits(hit, target, layout.metrics));
     }
   });
 });

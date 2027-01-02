@@ -30,7 +30,8 @@ import { mockMediaQueries } from '../helpers/mediaQuery.ts';
  *   （3つ目は、勝敗を決めるステップが1つ目にある：ADR-017。4つ目は、防御スロットが攻撃する側のノード
  *   （偽の Wi-Fi）の手前にあり、届いた先が「阻止された」になる：ADR-018。5つ目は、届いても被害にしない
  *   ステップがあり、正しい防御で止めると通販サイトが無事のまま残る：ADR-019。6つ目は、守れたときだけ
- *   元に戻す「復旧のステップ」を再生してから結果を出す：ADR-020）
+ *   元に戻す「復旧のステップ」を再生してから結果を出す：ADR-020。7つ目は、同じアセットを何個も一斉に動かす
+ *   ステップがあり、守れたときだけ「お客さんは使える」場面を再生してから結果を出す：ADR-022）
  * - タイマーに頼らず、「進む」ボタンの手動操作で状態を進める（自動再生のタイマーはフックのテストで確かめる）
  * - Motion のアニメーションはテスト共通設定（tests/setup.ts）で即座に終わるため、到着後の状態は waitFor で待つ
  */
@@ -988,6 +989,7 @@ describe('同梱のシナリオ（一覧と、中継型のフィッシングと�
       '偽の Wi-Fi の盗み見と通信の暗号化',
       'SQLインジェクションとプレースホルダ',
       'ランサムウェアと切り離したバックアップ',
+      'DDoS 攻撃と CDN',
     ]);
   });
 
@@ -1643,5 +1645,157 @@ describe('同梱のシナリオ：ランサムウェアと切り離したバッ�
     // 誤答で答えを見せない（正解のパーツの名前を出さない）
     expect(details).not.toHaveTextContent('切り離した');
     expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('同梱のシナリオ：DDoS 攻撃と CDN（ADR-022）', () => {
+  const TITLE = 'DDoS 攻撃と CDN';
+  /** 攻撃の流れのステップ数（指令 → 一斉に押し寄せる → お客さんがつながらない）。守れたときも同じ数 */
+  const STEPS = 3;
+  /** 勝敗を決めるステップ（2つ目：乗っ取られた機器 → 通販サイト） */
+  const DECISIVE = 2;
+  const CDN = /CDN（配信を肩代わりする仕組み）/;
+  const requests = () => stage().querySelectorAll('[data-asset="access_request"]');
+
+  beforeEach(() => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  /** 同梱のデータで開き、一覧から7つ目のシナリオを開く */
+  async function openDdos() {
+    render(<App />);
+    fireEvent.click(screen.getByRole('link', { name: TITLE }));
+    await screen.findByRole('heading', { level: 2, name: TITLE });
+  }
+
+  /** 攻撃を最後まで見て防御配置へ進み、指定の防御で検証を始める（ステップ1のまま） */
+  function startVerifyWith(defense: RegExp) {
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    fireEvent.click(screen.getByRole('radio', { name: defense }));
+    click('防御を検証');
+  }
+
+  it('攻撃は3ステップ：指令は乗っ取られた機器を被害にせず、2つ目でアクセスが5つ一斉に押し寄せ、3つ目でお客さんがつながらない', async () => {
+    await openDdos();
+    expect(screen.getByText(`ステップ 1 / ${STEPS}`)).toBeInTheDocument();
+    expect(stage().querySelectorAll('[data-asset="attack_order"]')).toHaveLength(1);
+    click('再生');
+    await waitFor(() => expect(nodeButton('攻撃者')).toHaveAttribute('data-status', 'danger'));
+    click('一時停止');
+    await waitFor(() => expect(stage().querySelector('[data-progress]')).toHaveAttribute('data-progress', 'arrived'));
+    // 乗っ取られた機器は攻撃する側（攻撃者と同じ規則）。指令が届いても「被害」にしない
+    expect(nodeButton('乗っ取られた機器')).toHaveAttribute('data-status', 'danger');
+    expect(stage().querySelector('[data-impact="damaged"]')).toBeNull();
+
+    clickNext(1);
+    expect(caption()).toHaveTextContent('たくさんの機器から、アクセスが一斉に押し寄せます。');
+    expect(requests()).toHaveLength(5);
+    await waitFor(() => expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'danger'));
+    // 5つ届いても、被害の輪は通販サイトに1つだけ出す
+    expect(stage().querySelectorAll('[data-impact="damaged"]')).toHaveLength(1);
+    expect(nodeButton('お客さん')).toHaveAttribute('data-status', 'normal');
+
+    clickNext(1);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    expect(caption()).toHaveTextContent('お客さんが通販サイトを開こうとしても、返事が来ません。');
+    // お客さんのアクセスは1つだけ（一斉に動かすのは、押し寄せるステップだけ）
+    expect(requests()).toHaveLength(1);
+    await waitFor(() => expect(nodeButton('お客さん')).toHaveAttribute('data-status', 'danger'));
+    expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
+    // 攻撃フェーズでは、守れたときの場面（緑の通り道）を見せない
+    expect(stage().querySelector('[data-trail="recovery"]')).toBeNull();
+
+    const lure = await screen.findByRole('region', { name: 'なぜ引っかかってしまうのか' });
+    expect(lure.querySelector('[data-lure-mail]')).toBeNull();
+    expect(within(lure).getByText('この攻撃がうまくいってしまう理由を、番号で示しました。')).toBeInTheDocument();
+    expect(within(lure).getAllByRole('listitem')).toHaveLength(4);
+    expect(lure).toHaveTextContent('送り元の約99％が海外の IP アドレスでした');
+  });
+
+  it('防御の選択肢は3つ（サーバーを性能の高いものに替える・ファイアウォール・CDN）', async () => {
+    await openDdos();
+    clickNext(STEPS - 1);
+    click('防御を配置へ');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    for (const name of [/サーバーを性能の高いものに替える/, /ファイアウォール/, CDN]) {
+      expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('CDN：2つ目で5つとも止め、お客さんのアクセスが届く場面を見てから成功の結果を出す', async () => {
+    await openDdos();
+    startVerifyWith(CDN);
+    clickNext(DECISIVE - 1);
+    expect(screen.getByText(`ステップ ${DECISIVE} / ${STEPS}`)).toBeInTheDocument();
+    expect(caption()).toHaveTextContent('押し寄せたアクセスを、CDN のたくさんのサーバーが、手前で分けて受け止めました！');
+    expect(requests()).toHaveLength(5);
+    await waitFor(() => expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'protected'));
+    expect(slotButton()).toHaveAttribute('data-status', 'protected');
+    // 止めた場面では、まだ結果を出さない（お客さんが使える場面が残っている）
+    expect(screen.getByRole('button', { name: '進む' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    clickNext(1);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '進む' })).toBeDisabled();
+    expect(caption()).toHaveTextContent('お客さんのアクセスは CDN を通って届き、いつもどおり買い物ができます。');
+    expect(requests()).toHaveLength(1);
+    const trail = stage().querySelector('[data-trail="recovery"]');
+    expect(trail).toHaveAttribute('stroke', PALETTE.safe.line);
+    expect(trail).not.toHaveAttribute('stroke-dasharray');
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御成功！シナリオクリア');
+    expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'protected');
+    expect(nodeButton('お客さん')).toHaveAttribute('data-status', 'normal');
+    expect(nodeButton('乗っ取られた機器')).toHaveAttribute('data-status', 'protected');
+
+    const panel = screen.getByRole('region', { name: 'なぜCDN（配信を肩代わりする仕組み）で防げたのか' });
+    expect(panel).toHaveTextContent('どんな攻撃でも止められるわけではなく、ほかの守りと組み合わせて使います。');
+    const detail = panel.querySelector<HTMLElement>('details[data-caution-detail]');
+    if (!detail) throw new Error('気を付けることの詳しい説明の欄がありません');
+    expect(detail).not.toHaveAttribute('open');
+    expect(within(detail).getByText('送り元ごとに回数を制限すれば、足りるのでは？').tagName).toBe('SUMMARY');
+    expect(within(detail).getAllByRole('listitem', { hidden: true })).toHaveLength(4);
+    await expectClearedRecord('ddos-cdn');
+  });
+
+  it.each([
+    [/サーバーを性能の高いものに替える/, 'server_upgrade', 'なぜサーバーを強くしたのに、止まったの？', '回線が先にあふれ', 3],
+    [/ファイアウォール/, 'firewall', 'なぜファイアウォールがあったのに、止まったの？', 'Web の通り道を開けておく必要があります', 4],
+  ])('%s：押し寄せたアクセスでサイトが止まり、お客さんがつながらないところまで進んでから、失敗の結果と閉じた理由の欄を出す', async (defense, optionId, summary, reason, steps) => {
+    await openDdos();
+    startVerifyWith(defense);
+    clickNext(DECISIVE - 1);
+    expect(caption()).toHaveTextContent('この守りでは、押し寄せるアクセスを受け止めきれません。');
+    expect(requests()).toHaveLength(5);
+    await waitFor(() => expect(slotButton()).toHaveAttribute('data-status', 'danger'));
+    expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'danger');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    clickNext(1);
+    expect(screen.getByText(`ステップ ${STEPS} / ${STEPS}`)).toBeInTheDocument();
+    await waitFor(() => expect(nodeButton('お客さん')).toHaveAttribute('data-status', 'danger'));
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('防御失敗…攻撃を防げませんでした');
+    expect(result).toHaveTextContent(reason);
+    const details = document.querySelector<HTMLElement>(`details[data-failure-detail="${optionId}"]`);
+    if (!details) throw new Error('防げなかった理由の欄がありません');
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText(summary).tagName).toBe('SUMMARY');
+    expect(within(details).getAllByRole('listitem', { hidden: true })).toHaveLength(steps);
+    // 誤答で答えを見せない（正解のパーツの名前を出さない）
+    expect(details).not.toHaveTextContent('CDN');
+    expect(result).not.toHaveTextContent('CDN');
+    expect(window.localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+  });
+
+  it('動きを減らす設定でも、押し寄せるアクセスは5つとも、着いた位置でフェードインさせる', async () => {
+    mockMediaQueries({ [REDUCED_MOTION_QUERY]: true });
+    await openDdos();
+    clickNext(1);
+    const faded = [...requests()];
+    expect(faded).toHaveLength(5);
+    for (const element of faded) expect(element).toHaveAttribute('data-motion', 'fade');
+    await waitFor(() => expect(nodeButton('通販サイト')).toHaveAttribute('data-status', 'danger'));
   });
 });

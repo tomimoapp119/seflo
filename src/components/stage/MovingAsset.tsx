@@ -10,7 +10,8 @@ import type { AssetMotion } from './stageGeometry.ts';
  * 設計意図:
  * - 経路の点（キーフレーム）と時刻は stageGeometry.ts で計算し、ここでは Motion に渡すだけにする
  * - ステップが変わるたびに呼び出し側で key を変えて作り直し、毎回出発点からアニメーションさせる
- * - 移動が終わったら onArrive で知らせる。イラストの状態切り替えと結果パネルの表示は、この合図を待つ
+ * - 移動が終わったら onArrive で知らせる。イラストの状態切り替えと結果パネルの表示は、この合図を待つ。
+ *   一斉に押し寄せるステップ（ADR-022）で何個も描くときは、最後に着く1つにだけ渡す（合図を1回にするため）
  * - OS で「動きを減らす」が有効なら移動を省略し、止まる位置でフェードインさせる（要件定義書 4.3）
  * - 再生前（idle）は出発点で待たせる。押す前に動き出して、最初の動きを見逃さないようにするため
  * - 装飾扱い（読み上げ対象外）。何が起きたかは解説文（aria-live）で伝える
@@ -29,7 +30,8 @@ interface MovingAssetProps {
   size: number;
   mode: 'idle' | 'move' | 'fade';
   durationMs: number;
-  onArrive: () => void;
+  /** 着いた合図（群れの2つ目以降のように、合図を出さないアセットでは省く） */
+  onArrive?: () => void;
 }
 
 export function MovingAsset({ asset, status, motionPath, size, mode, durationMs, onArrive }: MovingAssetProps) {

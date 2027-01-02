@@ -1,6 +1,10 @@
 import type { ComponentType } from 'react';
+import { AccessRequestAsset } from '../icons/AccessRequestAsset.tsx';
+import { AttackOrderAsset } from '../icons/AttackOrderAsset.tsx';
 import { AttackerIcon } from '../icons/AttackerIcon.tsx';
 import { BackupStorageIcon } from '../icons/BackupStorageIcon.tsx';
+import { BotnetIcon } from '../icons/BotnetIcon.tsx';
+import { CdnIcon } from '../icons/CdnIcon.tsx';
 import { CloudSyncIcon } from '../icons/CloudSyncIcon.tsx';
 import { DailyBackupIcon } from '../icons/DailyBackupIcon.tsx';
 import { EmployeePcIcon } from '../icons/EmployeePcIcon.tsx';
@@ -25,6 +29,7 @@ import { RansomwareAsset } from '../icons/RansomwareAsset.tsx';
 import { RestoredDataAsset } from '../icons/RestoredDataAsset.tsx';
 import { SefloLogo } from '../icons/SefloLogo.tsx';
 import { SenderAuthIcon } from '../icons/SenderAuthIcon.tsx';
+import { ServerUpgradeIcon } from '../icons/ServerUpgradeIcon.tsx';
 import { StolenPasswordAsset } from '../icons/StolenPasswordAsset.tsx';
 import { StolenSessionAsset } from '../icons/StolenSessionAsset.tsx';
 import { TlsEncryptionIcon } from '../icons/TlsEncryptionIcon.tsx';
@@ -32,6 +37,7 @@ import { VaultServerIcon } from '../icons/VaultServerIcon.tsx';
 import { VirusScanIcon } from '../icons/VirusScanIcon.tsx';
 import { VpnGatewayIcon } from '../icons/VpnGatewayIcon.tsx';
 import { WebServerIcon } from '../icons/WebServerIcon.tsx';
+import { WebServiceIcon } from '../icons/WebServiceIcon.tsx';
 import { WifiKeyIcon } from '../icons/WifiKeyIcon.tsx';
 import { ICON_STATUSES, type GestureTail, type IconStatus, type StatusIconProps } from '../icons/types.ts';
 
@@ -55,6 +61,8 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'VpnGatewayIcon', label: 'VPN 機器', Icon: VpnGatewayIcon },
   { name: 'FileServerIcon', label: 'ファイルサーバー', Icon: FileServerIcon },
   { name: 'BackupStorageIcon', label: 'バックアップ', Icon: BackupStorageIcon },
+  { name: 'BotnetIcon', label: '乗っ取られた機器', Icon: BotnetIcon },
+  { name: 'WebServiceIcon', label: '会社の Web サイト（DDoS）', Icon: WebServiceIcon },
   { name: 'FakeMailAsset', label: '偽メール', Icon: FakeMailAsset },
   { name: 'StolenPasswordAsset', label: '盗まれた鍵', Icon: StolenPasswordAsset },
   { name: 'LeakedDataAsset', label: '持ち出された情報', Icon: LeakedDataAsset },
@@ -62,6 +70,8 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'RansomwareAsset', label: 'ランサムウェア', Icon: RansomwareAsset },
   { name: 'RansomNoteAsset', label: '脅迫文', Icon: RansomNoteAsset },
   { name: 'RestoredDataAsset', label: '元に戻すファイル', Icon: RestoredDataAsset },
+  { name: 'AttackOrderAsset', label: '攻撃の指令', Icon: AttackOrderAsset },
+  { name: 'AccessRequestAsset', label: 'アクセス（ページを見せて）', Icon: AccessRequestAsset },
   { name: 'StolenSessionAsset', label: '写し取られた通行証', Icon: StolenSessionAsset },
   { name: 'PaymentAsset', label: '振込のお金', Icon: PaymentAsset },
   { name: 'MfaShieldIcon', label: '多要素認証（MFA）', Icon: MfaShieldIcon },
@@ -77,6 +87,8 @@ const GALLERY_ITEMS: { name: string; label: string; Icon: ComponentType<StatusIc
   { name: 'OfflineBackupIcon', label: 'ネットワークから切り離したバックアップ', Icon: OfflineBackupIcon },
   { name: 'DailyBackupIcon', label: '毎日のバックアップ', Icon: DailyBackupIcon },
   { name: 'CloudSyncIcon', label: 'クラウドと同期するフォルダ', Icon: CloudSyncIcon },
+  { name: 'CdnIcon', label: 'CDN', Icon: CdnIcon },
+  { name: 'ServerUpgradeIcon', label: 'サーバーを性能の高いものに替える', Icon: ServerUpgradeIcon },
 ];
 
 /** しぐさの吹き出しは状態を持たないため、しっぽの向きごとに並べる（ADR-013） */

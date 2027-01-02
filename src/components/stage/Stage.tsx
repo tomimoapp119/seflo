@@ -10,6 +10,7 @@ import { StepGesture } from './StepGesture.tsx';
 import { TermPopup } from './TermPopup.tsx';
 import {
   GESTURE_PRELUDE_SHARE,
+  getAssetCopies,
   getAssetMotion,
   getGesturePlacement,
   getPopupPlacement,
@@ -34,6 +35,8 @@ import type { StageStatuses, StepGestureView, StepImpact, StepProgress } from '.
  *   ここは輪を描いて、ノード・スロットへ動きを渡すだけにする（ADR-010）
  * - ステップの初めのしぐさ（偽のログイン画面への入力など）は、いつ出すかを getStepGesture、どこに出すかを
  *   getGesturePlacement が決める。入力の時間は、アセットが出発点で待つ時間（GESTURE_PRELUDE_SHARE）と同じにする（ADR-013）
+ * - 一斉に押し寄せるステップ（steps[].swarm：ADR-022）では、getAssetCopies が返す数だけアセットを描く。
+ *   着いた合図は、最後に着く1つ（一覧の最後）だけが出す。1つのときと同じ時刻に着くため、再生の進み方は変わらない
  */
 
 /** 用語ポップアップを開いている対象 */
@@ -100,6 +103,7 @@ export function Stage({
   const optionOf = (slotId: string) => scenario.defenseOptions.find((option) => option.id === selections[slotId]) ?? null;
   const showSlots = phase !== 'attack';
   const assetMotion = step ? getAssetMotion(scenario, layout, step.index, step.outcome) : null;
+  const assetCopies = step && assetMotion ? getAssetCopies(scenario, layout, step.index, assetMotion) : [];
   const showTrail = assetMotion !== null && progress !== 'idle';
   const currentStep = step ? scenario.steps[step.index] : undefined;
   const isRecoveryTrail = currentStep !== undefined && isRecoveryStep(currentStep);
@@ -226,22 +230,24 @@ export function Stage({
             );
           })}
 
-        {step && assetMotion && (
-          <MovingAsset
-            key={step.key}
-            asset={step.asset}
-            status={statuses.asset}
-            motionPath={assetMotion}
-            size={metrics.assetSize}
-            mode={progress === 'idle' ? 'idle' : reducedMotion ? 'fade' : 'move'}
-            durationMs={travelMs}
-            onArrive={() => onArrive(step.key)}
-          />
-        )}
+        {step &&
+          assetCopies.map((copy, index) => (
+            <MovingAsset
+              // ステップが変わるたびに作り直す。群れ（ADR-022）の2つ目以降も同じように作り直すよう、番号を付ける
+              key={`${step.key}:asset:${index}`}
+              asset={step.asset}
+              status={statuses.asset}
+              motionPath={copy.motion}
+              size={metrics.assetSize * copy.scale}
+              mode={progress === 'idle' ? 'idle' : reducedMotion ? 'fade' : 'move'}
+              durationMs={travelMs}
+              onArrive={index === assetCopies.length - 1 ? () => onArrive(step.key) : undefined}
+            />
+          ))}
 
         {step && gesture && gesturePlacement && (
           <StepGesture
-            // 同じ親の下のアセット（key={step.key}）と key が重なると、React が前のステップの要素を消し損ねるため、頭に目印を付ける
+            // 同じ親の下のアセットと key が重なると、React が前のステップの要素を消し損ねるため、頭に目印を付ける
             key={`gesture:${step.key}`}
             type={gesture.type}
             nodeId={gesture.nodeId}
