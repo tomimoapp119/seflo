@@ -2,8 +2,12 @@ import { render, screen } from '@testing-library/react';
 import type { ComponentType, ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import faviconSvg from '../../public/favicon.svg?raw';
+import { AccessRequestAsset } from '../../src/components/icons/AccessRequestAsset.tsx';
+import { AttackOrderAsset } from '../../src/components/icons/AttackOrderAsset.tsx';
 import { AttackerIcon } from '../../src/components/icons/AttackerIcon.tsx';
 import { BackupStorageIcon } from '../../src/components/icons/BackupStorageIcon.tsx';
+import { BotnetIcon } from '../../src/components/icons/BotnetIcon.tsx';
+import { CdnIcon } from '../../src/components/icons/CdnIcon.tsx';
 import { ClearedMarkIcon } from '../../src/components/icons/ClearedMarkIcon.tsx';
 import { CloudSyncIcon } from '../../src/components/icons/CloudSyncIcon.tsx';
 import { DailyBackupIcon } from '../../src/components/icons/DailyBackupIcon.tsx';
@@ -34,6 +38,7 @@ import {
   SefloLogo,
 } from '../../src/components/icons/SefloLogo.tsx';
 import { SenderAuthIcon } from '../../src/components/icons/SenderAuthIcon.tsx';
+import { ServerUpgradeIcon } from '../../src/components/icons/ServerUpgradeIcon.tsx';
 import { StolenPasswordAsset } from '../../src/components/icons/StolenPasswordAsset.tsx';
 import { StolenSessionAsset } from '../../src/components/icons/StolenSessionAsset.tsx';
 import { TlsEncryptionIcon } from '../../src/components/icons/TlsEncryptionIcon.tsx';
@@ -41,6 +46,7 @@ import { VaultServerIcon } from '../../src/components/icons/VaultServerIcon.tsx'
 import { VirusScanIcon } from '../../src/components/icons/VirusScanIcon.tsx';
 import { VpnGatewayIcon } from '../../src/components/icons/VpnGatewayIcon.tsx';
 import { WebServerIcon } from '../../src/components/icons/WebServerIcon.tsx';
+import { WebServiceIcon } from '../../src/components/icons/WebServiceIcon.tsx';
 import { WifiKeyIcon } from '../../src/components/icons/WifiKeyIcon.tsx';
 import { PALETTE, PALETTE_COLORS } from '../../src/components/icons/palette.ts';
 import { ASSET_ICONS, DEFENSE_ICON_COMPONENTS, GESTURE_VISUALS, NODE_ICONS } from '../../src/components/icons/registry.ts';
@@ -53,7 +59,9 @@ import { ASSET_TYPES, DEFENSE_ICONS, GESTURE_TYPES, NODE_TYPES } from '../../src
  * 観点: viewBox / 線幅 2.5〜3 / 端点・角の丸み / パレット外の色を使わない / 状態の目印 /
  *       読み上げ（既定は装飾扱い） / 対応表の漏れ / ファビコンとロゴの一致 /
  *       しぐさの吹き出し（ADR-013：しっぽの向き・入力の動き・動きを減らす設定）/
- *       ランサムウェアの絵（ADR-020：入口の扉・暗号化されたファイル・線を抜いた保存装置など。文字を描かない）
+ *       ランサムウェアの絵（ADR-020：入口の扉・暗号化されたファイル・線を抜いた保存装置など。文字を描かない）/
+ *       DDoS 攻撃の絵（ADR-022：操られる機器の群れ・返事をしないサイトの砂時計・地球とまわりのサーバー・上向きの矢印・
+ *       照準の指令・お客さんと同じ形のアクセス。文字を描かない）
  */
 
 const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
@@ -67,6 +75,8 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['VpnGatewayIcon', VpnGatewayIcon],
   ['FileServerIcon', FileServerIcon],
   ['BackupStorageIcon', BackupStorageIcon],
+  ['BotnetIcon', BotnetIcon],
+  ['WebServiceIcon', WebServiceIcon],
   ['FakeMailAsset', FakeMailAsset],
   ['StolenPasswordAsset', StolenPasswordAsset],
   ['LeakedDataAsset', LeakedDataAsset],
@@ -76,6 +86,8 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['RansomwareAsset', RansomwareAsset],
   ['RansomNoteAsset', RansomNoteAsset],
   ['RestoredDataAsset', RestoredDataAsset],
+  ['AttackOrderAsset', AttackOrderAsset],
+  ['AccessRequestAsset', AccessRequestAsset],
   ['MfaShieldIcon', MfaShieldIcon],
   ['PasswordRefreshIcon', PasswordRefreshIcon],
   ['PasskeyIcon', PasskeyIcon],
@@ -89,6 +101,8 @@ const STATUS_ICONS: [string, ComponentType<StatusIconProps>][] = [
   ['OfflineBackupIcon', OfflineBackupIcon],
   ['DailyBackupIcon', DailyBackupIcon],
   ['CloudSyncIcon', CloudSyncIcon],
+  ['CdnIcon', CdnIcon],
+  ['ServerUpgradeIcon', ServerUpgradeIcon],
 ];
 
 function renderSvg(element: ReactElement): SVGSVGElement {
@@ -360,6 +374,66 @@ describe('ノードの表情', () => {
     }
   });
 
+  it('乗っ取られた機器は、3台を操る糸を、ふだんは赤い破線・攻撃中は赤い実線・阻止されると灰色で描く（ADR-022）', () => {
+    const strings = (status: 'normal' | 'danger' | 'protected') =>
+      renderSvg(<BotnetIcon status={status} />).querySelector(`[data-control-strings="${status}"]`);
+    expect(strings('normal')).toHaveAttribute('stroke', PALETTE.danger.line);
+    expect(strings('normal')).toHaveAttribute('stroke-dasharray');
+    expect(strings('normal')?.querySelectorAll('path')).toHaveLength(3);
+    expect(strings('danger')).toHaveAttribute('stroke', PALETTE.danger.line);
+    expect(strings('danger')).not.toHaveAttribute('stroke-dasharray');
+    expect(strings('protected')).toHaveAttribute('stroke', PALETTE.neutral.dark);
+    expect(renderSvg(<BotnetIcon status="danger" />).querySelector('[data-device-signal]')).toHaveAttribute(
+      'fill',
+      PALETTE.danger.fill,
+    );
+  });
+
+  it('DDoS の Web サイトは、被害のときだけ窓の中身が砂時計になり、ランプの色で状態を示す（ADR-022）', () => {
+    expect(renderSvg(<WebServiceIcon status="normal" />).querySelector('[data-site-page="shown"]')).not.toBeNull();
+    expect(renderSvg(<WebServiceIcon status="protected" />).querySelector('[data-site-page="shown"]')).not.toBeNull();
+    const danger = renderSvg(<WebServiceIcon status="danger" />);
+    expect(danger.querySelector('[data-site-page="waiting"]')).not.toBeNull();
+    expect(danger.querySelector('[data-site-page="shown"]')).toBeNull();
+    expect(danger.querySelector('[data-led="danger"]')).not.toBeNull();
+    // SQLインジェクションの通販サイト（検索欄に命令が混ざる姿）とは別の絵にする
+    expect(danger.querySelector('[data-injected]')).toBeNull();
+  });
+
+  it('CDN は地球とまわりの3つのサーバー、サーバーの増強は上向きの矢印で描き、ファイアウォールと形で見分けられる（ADR-022）', () => {
+    const cdn = renderSvg(<CdnIcon />);
+    expect(cdn.querySelector('[data-globe]')).not.toBeNull();
+    expect(cdn.querySelectorAll('[data-edge-servers] rect')).toHaveLength(3);
+    expect(renderSvg(<ServerUpgradeIcon />).querySelector('[data-upgrade-arrow]')).not.toBeNull();
+    for (const Icon of [CdnIcon, ServerUpgradeIcon]) expect(renderSvg(<Icon />).querySelector('[data-wall]')).toBeNull();
+    expect(renderSvg(<FirewallIcon />).querySelector('[data-globe], [data-upgrade-arrow]')).toBeNull();
+  });
+
+  it('指令は注意の色の照準を描き、アクセスはふだん危険の色を使わない（お客さんのアクセスと同じ絵のため：ADR-022）', () => {
+    expect(renderSvg(<AttackOrderAsset />).querySelector('[data-order-target="normal"]')).toHaveAttribute(
+      'stroke',
+      PALETTE.warning.line,
+    );
+    expect(renderSvg(<AttackOrderAsset status="protected" />).querySelector('[data-order-target]')).toHaveAttribute(
+      'stroke',
+      PALETTE.neutral.dark,
+    );
+    const request = renderSvg(<AccessRequestAsset />);
+    expect(request.querySelector('[data-pointer]')).not.toBeNull();
+    const dangerColors = new Set<string>([PALETTE.danger.fill, PALETTE.danger.line, PALETTE.danger.pale]);
+    const colors = [...request.querySelectorAll('[fill], [stroke]')].flatMap((element) => [
+      element.getAttribute('fill'),
+      element.getAttribute('stroke'),
+    ]);
+    expect(colors.filter((color) => color !== null && dangerColors.has(color))).toEqual([]);
+  });
+
+  it('DDoS 攻撃の絵には文字を描かない（実在の製品・サービスの画面やロゴを見せない：ADR-022）', () => {
+    for (const Icon of [BotnetIcon, WebServiceIcon, CdnIcon, ServerUpgradeIcon, AttackOrderAsset, AccessRequestAsset]) {
+      for (const status of ICON_STATUSES) expect(renderSvg(<Icon status={status} />).querySelector('text')).toBeNull();
+    }
+  });
+
   it('送信元の認証・ウイルス検査・暗号化は、文字を使わず形で描く（証明の印・虫眼鏡の中の虫・通り道）', () => {
     expect(renderSvg(<SenderAuthIcon />).querySelector('[data-seal]')).not.toBeNull();
     expect(renderSvg(<VirusScanIcon />).querySelector('[data-virus]')).not.toBeNull();
@@ -384,6 +458,8 @@ describe('ノードの表情', () => {
       OfflineBackupIcon,
       DailyBackupIcon,
       CloudSyncIcon,
+      CdnIcon,
+      ServerUpgradeIcon,
     ]) {
       expect(renderSvg(<Icon status="danger" />).querySelector('[data-crack]')).not.toBeNull();
       expect(renderSvg(<Icon status="protected" />).querySelector('[data-glow]')).not.toBeNull();

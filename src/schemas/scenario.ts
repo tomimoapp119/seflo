@@ -70,6 +70,8 @@ export const COUNT_LIMITS = {
  * - vpn_gateway：社外から社内のネットワークへつなぐ入口の機器（VPN 機器：ADR-020）
  * - file_server：社員が共有するファイルを置くサーバー（被害のときは、ファイルが暗号化されて開けない姿：ADR-020）
  * - backup_storage：ファイルの控えを置く保存装置（バックアップ：ADR-020）
+ * - botnet：攻撃者に乗っ取られた機器の群れ（ルーター・カメラ・PC。持ち主の知らない間に攻撃に使われる。攻撃する側：ADR-022）
+ * - web_service：お客さんが見に来る、会社の Web サイト（被害のときは、押し寄せたアクセスで詰まって返事をしない姿：ADR-022）
  */
 export const NODE_TYPES = [
   'attacker',
@@ -82,6 +84,8 @@ export const NODE_TYPES = [
   'vpn_gateway',
   'file_server',
   'backup_storage',
+  'botnet',
+  'web_service',
 ] as const;
 /**
  * 防御パーツの絵
@@ -93,6 +97,8 @@ export const NODE_TYPES = [
  * - firewall：ファイアウォール（れんがの壁）／placeholder：命令と入力を分ける（空けた場所のある命令文と、値の箱：ADR-019）
  * - offline_backup：ネットワークから切り離したバックアップ（線を抜いた保存装置）／daily_backup：毎日のバックアップ
  *   （保存装置とカレンダー）／cloud_sync：クラウドと同期するフォルダ（フォルダと雲と、行き来する矢印：ADR-020）
+ * - cdn：CDN（各地のサーバーが代わりに受け取る。地球と、まわりのサーバー）／server_upgrade：サーバーを性能の高いものに替える
+ *   （サーバーと上向きの矢印：ADR-022）
  */
 export const DEFENSE_ICONS = [
   'shield_phone',
@@ -108,6 +114,8 @@ export const DEFENSE_ICONS = [
   'offline_backup',
   'daily_backup',
   'cloud_sync',
+  'cdn',
+  'server_upgrade',
 ] as const;
 /**
  * アセット（ステップで運ばれるもの）
@@ -115,6 +123,8 @@ export const DEFENSE_ICONS = [
  * - injected_input：記号と命令を混ぜた入力（SQLインジェクション：ADR-019）
  * - ransomware：ファイルを暗号化して開けなくするプログラム（ランサムウェア）／ransom_note：身代金を求める脅迫文
  *   （文字は描かない）／restored_data：バックアップから元に戻すファイル（ADR-020）
+ * - attack_order：攻撃者が乗っ取った機器へ送る指令（狙う先の照準）／access_request：Web サイトへの「ページを見せて」という要求
+ *   （お客さんのアクセスと押し寄せるアクセスで同じ絵を使い、同じ形の要求であることを示す：ADR-022）
  */
 export const ASSET_TYPES = [
   'fake_mail',
@@ -126,6 +136,8 @@ export const ASSET_TYPES = [
   'ransomware',
   'ransom_note',
   'restored_data',
+  'attack_order',
+  'access_request',
 ] as const;
 
 /**
@@ -134,10 +146,12 @@ export const ASSET_TYPES = [
  * 設計意図:
  * - 攻撃者が用意した偽サイト（fake_site）と偽の Wi-Fi（fake_wifi：ADR-018）は、攻撃者と同じく「攻撃する側」として扱う。被害を受ける側と同じ規則にすると、
  *   偽サイトに何かが届くたびに「被害を受けた」ように揺れ、赤い警告の輪が出てしまうため
+ * - 乗っ取られた機器の群れ（botnet：ADR-022）も、攻撃者の指令で動く道具として同じに扱う。機器の持ち主も被害者だが、
+ *   このシナリオで守る相手は Web サイトとお客さんのため、指令が届いても被害にしない（持ち主のことは手口のふりかえりで伝える）
  * - 状態の意味（攻撃中・阻止された）と、着いた瞬間の演出を出さない規則は、ここに挙げた種類に同じく当てはめる
  *   （src/components/stage/stageStatus.ts）。正解の防御を決めるものではない（ADR-003）
  */
-export const ATTACKER_SIDE_NODE_TYPES: readonly NodeType[] = ['attacker', 'fake_site', 'fake_wifi'];
+export const ATTACKER_SIDE_NODE_TYPES: readonly NodeType[] = ['attacker', 'fake_site', 'fake_wifi', 'botnet'];
 /**
  * ステップの初めに、出発するノード（from）の横で見せるしぐさ（ADR-013）
  * - enter_credentials：偽のログイン画面に ID・パスワードを入力する
@@ -250,6 +264,16 @@ const stepBaseShape = {
    * 時間はアセットの移動の時間の中から取り、着いた後の演出の時間は削らない（ADR-013）
    */
   gesture: z.enum(GESTURE_TYPES).optional(),
+  /**
+   * 同じアセットを何個も、少しずつずらして一斉に動かす（省略時は、今までどおり1つ。ADR-022）
+   * 設計意図:
+   * - DDoS 攻撃の「たくさんの機器から、一斉に押し寄せる」ことを、動きで見せるため。個数はここに書かせず固定する
+   *   （src/components/stage/stageGeometry.ts の SWARM_COPY_COUNT）。書ける値を増やすと、重ならないことを確かめる組み合わせが増えるため
+   * - 最後の1つが、1つのときと同じ時刻に着く。1ステップの長さ・着いた後の演出・結果パネルの出る時刻は変えない（しぐさと同じ考え方：ADR-013）
+   * - しぐさ（gesture）と一緒に書けない。群れは出発をずらすため、しぐさを見せ終える前に出発するものが出てしまう
+   * - true だけを受け付ける。false は省略と同じ意味になり、書き方が2通りになるため（harmOnArrival・recovery と同じ考え方）
+   */
+  swarm: z.literal(true).optional(),
 };
 
 /** 通常のステップ：常に同じ解説を出す */
@@ -567,6 +591,13 @@ export const scenarioSchema = z
     }
 
     checkRecoverySteps(scenario.nodes, scenario.steps, addIssue);
+
+    // 群れは出発をずらすため、しぐさを見せ終える前に出発するものが出てしまう（ADR-022）
+    scenario.steps.forEach((step, index) => {
+      if (step.swarm === true && step.gesture !== undefined) {
+        addIssue(['steps', index, 'swarm'], '一斉に動かすステップ（swarm）には、しぐさ（gesture）を一緒に書けません');
+      }
+    });
 
     scenario.defenseSlots.forEach((slot, index) => {
       if (defenseIds.has(slot.correctDefenseId) && !usedBlockedBy.has(slot.correctDefenseId)) {

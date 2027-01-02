@@ -567,6 +567,82 @@ function computeTravel(
   return { points, times: points.map((_, index) => index / (points.length - 1)), trail: path };
 }
 
+/**
+ * 一斉に押し寄せるステップ（steps[].swarm：ADR-022）で、出発する順の列（中央を 0 とした番号）
+ * - 最後に出発する1つを中央（元の経路の上）にする。通信線と同じ道を通り、着いた合図もこれが出すため
+ * - 数はシナリオ JSON に書かせず、この並びで固定する。書ける値を増やすと、重ならないことを確かめる組み合わせが増えるため
+ */
+const SWARM_LANES: readonly number[] = [-1, 2, -2, 1, 0];
+/** 一斉に押し寄せるステップで、同時に動かすアセットの数 */
+export const SWARM_COPY_COUNT = SWARM_LANES.length;
+/** 群れの1つ1つの大きさ（ふつうのアセットに対する倍率）。5つ並んでも、ノードと名前を覆い尽くさない大きさにする */
+export const SWARM_ASSET_SCALE = 0.7;
+/**
+ * 最後の1つが出発するまでの時間（移動のアニメーション全体に対する割合）
+ * 1つ1つは残りの時間で同じ速さで動き、最後の1つがちょうど終わりの時刻に着く
+ */
+export const SWARM_STAGGER_SHARE = 0.3;
+/** 隣の列との間隔（群れのアセットの半径に対する倍率） */
+const SWARM_LANE_GAP = 0.9;
+/** 着いたときの横の広がり（出発のときの広がりに対する割合）。一点に寄り集まりつつ、何個も届いたことが見える幅を残す */
+const SWARM_END_SPREAD = 0.3;
+
+/** ステップで動かすアセット1つ分 */
+export interface AssetCopy {
+  readonly motion: AssetMotion;
+  /** 一辺の長さ（ふつうのアセットに対する倍率） */
+  readonly scale: number;
+}
+
+/**
+ * 表示中のステップで動かすアセットの一覧（ADR-022）
+ *
+ * 設計意図:
+ * - ふつうのステップは、今までどおり getAssetMotion の動き1つだけを返す（同梱の全シナリオで、今と同じになることをテストする）
+ * - 一斉に押し寄せるステップ（steps[].swarm）は、同じ動きを横へずらした SWARM_COPY_COUNT 個を返す。
+ *   横のずれは、出発のときに広く、着くにつれて狭くする。「あちこちから一か所へ押し寄せる」ように見せるため。
+ *   狭め方は、道のりの進み具合（時刻ではなく、点の順番）の2乗で早めに狭める。止められるときは移動が短い時間に詰まるため、
+ *   時刻で決めると狭め方が遅れる。弧の頂点（ステージの端に近い）や、途中のノードの名前の横を通るころには、
+ *   広がりを小さくしておくため（同梱のシナリオで、ステージに収まり、ほかのノードと名前に重ならないことをテストする）
+ * - 出発は SWARM_STAGGER_SHARE の間に少しずつずらし、1つ1つは残りの時間で同じ速さで動く。最後の1つ（一覧の最後）は
+ *   1つのときと同じ時刻に着くため、1ステップの長さ・着いた合図・着いた後の時間は変わらない（しぐさと同じ考え方：ADR-013）
+ * - 止められたときは、1つ1つがスロットの手前で弾き返される（元の動きを横へずらすだけなので、当たる位置も同じだけずれる）
+ * - ずらす向きは、出発点から到着点へ向かう向きに直角（見た目の座標で計算する）
+ */
+export function getAssetCopies(
+  scenario: Scenario,
+  layout: StageLayout,
+  stepIndex: number,
+  motion: AssetMotion,
+): readonly AssetCopy[] {
+  const path = layout.paths[stepIndex];
+  if (!scenario.steps[stepIndex]?.swarm || !path) return [{ motion, scale: 1 }];
+
+  const { metrics } = layout;
+  const start = toUnits(path.start, metrics);
+  const end = toUnits(path.end, metrics);
+  const length = Math.hypot(end.x - start.x, end.y - start.y);
+  const side = length === 0 ? { x: 1, y: 0 } : { x: (end.y - start.y) / length, y: -(end.x - start.x) / length };
+  const laneGap = radiusInUnits(metrics.assetSize * SWARM_ASSET_SCALE, metrics) * SWARM_LANE_GAP;
+  const travelShare = 1 - SWARM_STAGGER_SHARE;
+
+  return SWARM_LANES.map((lane, order) => {
+    const delay = (SWARM_STAGGER_SHARE * order) / (SWARM_COPY_COUNT - 1);
+    const lastIndex = Math.max(motion.points.length - 1, 1);
+    const shifted = motion.points.map((point, index) => {
+      const progress = index / lastIndex;
+      const spread = lane * laneGap * (SWARM_END_SPREAD + (1 - SWARM_END_SPREAD) * (1 - progress) ** 2);
+      const units = toUnits(point, metrics);
+      return fromUnits({ x: units.x + side.x * spread, y: units.y + side.y * spread }, metrics);
+    });
+    const times = motion.times.map((time) => delay + travelShare * time);
+    const first = shifted[0];
+    // 出発の時刻まで、出発点で待つ（0 から始めないと、Motion が初めの区間を補って動き出してしまうため）
+    const waiting = delay > 0 && first ? { points: [first, ...shifted], times: [0, ...times] } : { points: shifted, times };
+    return { motion: { ...waiting, trail: motion.trail }, scale: SWARM_ASSET_SCALE };
+  });
+}
+
 /** しぐさの吹き出しを、ノードのどちら側に出すか */
 export type GestureSide = 'above' | 'below' | 'left' | 'right';
 
