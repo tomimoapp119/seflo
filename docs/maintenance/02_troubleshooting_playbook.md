@@ -36,6 +36,7 @@
 | Secret Scan（gitleaks） | 秘密情報らしき文字列をコミットした | 実際の秘密情報なら、まず発行元で無効化する。その後、履歴から消し、`.env*` に移す |
 | Dependency vulnerability audit | 依存に高深刻度の脆弱性 | `npm audit` で該当パッケージを確かめ、更新を判断する（01 の 2-B） |
 | Unit tests / Typecheck / Build | コードの不具合 | 手元で同じコマンドを実行して直す |
+| Unit tests が CI でだけ落ちる（手元では何度流しても通る） | 描画のあとの effect の結果（保存・フォーカスなど）を、待たずに確かめている。CI は手元より遅く、effect の前に読んでしまう（2027-01-02 に、クリアの記録の確かめ方で起きた） | その確かめ方を `waitFor` で待つ形に直す（`tests/app/App.test.tsx` の `expectClearedRecord` が例）。CI を再実行して通るだけで済ませない |
 | Verify no public source maps | `dist/` に `.map` が出た | `vite.config.ts` の `build.sourcemap: false` を確かめる |
 | Verify security headers file in dist | ビルドの出力に `_headers` が無い、または CSP の行が無い | `public/_headers` があるか、CSP の行が「2 文字の字下げ＋`Content-Security-Policy: `」で始まっているかを確かめる（ADR-014） |
 | （警告）Annotations に「Node.js XX is deprecated … being forced to run on Node.js YY」 | CI のアクションが、サポートの終わる版の Node.js を対象にしている。今は新しい版で無理に動かされているだけで、いつ動かなくなってもおかしくない | 失敗する前に、そのアクションを新しいメジャー版へ上げる（[01 運用手順](01_operations_runbook.md) の 2-C） |

@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LurePanel } from '../../../src/components/lure/LurePanel.tsx';
+import { loadBundledScenarios } from '../../../src/data/loadScenarios.ts';
 import type { ScenarioLure } from '../../../src/schemas/scenario.ts';
 import { createPhishingInput, createPhishingInputWith, toScenario } from '../../fixtures/scenarioFixtures.ts';
 
@@ -8,7 +9,7 @@ import { createPhishingInput, createPhishingInputWith, toScenario } from '../../
  * 手口のふりかえり（LurePanel）のテスト
  *
  * 観点: 偽メールの見本の各欄 / アドレスの折り返し位置 / 見本の場所と説明を結ぶ番号の印 / 見本が無いとき /
- *       リンクの無い見本（ADR-017）/
+ *       リンクの無い見本（ADR-017）/ 見出しの下の案内文（同梱の全シナリオで、見本が無いときに「だます」と言わない：ADR-021）/
  *       押せる要素を作らないこと / プレーンテキストで描くこと
  */
 
@@ -32,6 +33,9 @@ describe('LurePanel：偽メールの見本', () => {
     expect(card.getByText('今すぐ再設定する')).toBeInTheDocument();
     expect(card.getByText('https://example.com.account-check.example/reset')).toBeInTheDocument();
     expect(card.getByText(/説明のための架空のメールです/)).toBeInTheDocument();
+    expect(
+      within(panel()).getByText('攻撃者は、たとえばこんなメールを送ってきます。だまされてしまう理由を、番号で示しました。'),
+    ).toBeInTheDocument();
   });
 
   it('アドレスとリンク先は、区切り（. @ /）の直後でだけ折り返せるようにし、文字は変えない', () => {
@@ -108,7 +112,37 @@ describe('LurePanel：見本が無いとき', () => {
   it('説明だけを出し、見本と印は出さない', () => {
     render(<LurePanel lure={{ points: [{ label: '急がせる', text: '確かめる前に押させます。' }] }} />);
     expect(mailCard()).toBeNull();
-    expect(within(panel()).getByText('攻撃者は、次のような手口でだまします。')).toBeInTheDocument();
+    expect(within(panel()).getByText('この攻撃がうまくいってしまう理由を、番号で示しました。')).toBeInTheDocument();
     expect(within(panel()).getByRole('listitem')).toHaveTextContent('急がせる：確かめる前に押させます。');
+  });
+});
+
+/**
+ * 同梱の全シナリオの案内文（ADR-021）
+ * 設計意図: 案内文は全シナリオ共通の部品の文のため、どの手口にも当てはまる言い方にする（ADR-017 の決まり）。
+ * 見本が無いシナリオの理由は、人をだます方法とは限らない（プログラムの弱点・入口の機器の古さなど）ため、「だます」と言わない。
+ * 見本の有無はシナリオのデータで決まるので、シナリオを足しても、この検査がそのまま当てはまる
+ */
+const bundledLureCases = loadBundledScenarios().scenarios.flatMap((scenario) =>
+  scenario.lure ? [[scenario.id, scenario.lure] as const] : [],
+);
+
+describe.each(bundledLureCases)('LurePanel：同梱のシナリオの案内文（%s：ADR-021）', (_id, lure) => {
+  it(lure.mail ? '見本があるので、見本のメールとだまされてしまう理由を結ぶ案内文を出す' : '見本が無いので、「だます」と言わない案内文を出す', () => {
+    render(<LurePanel lure={lure} />);
+    const lead = panel().querySelector('h2 + p');
+    if (lure.mail) {
+      expect(lead).toHaveTextContent('攻撃者は、たとえばこんなメールを送ってきます。だまされてしまう理由を、番号で示しました。');
+    } else {
+      expect(lead).toHaveTextContent('この攻撃がうまくいってしまう理由を、番号で示しました。');
+      expect(lead?.textContent).not.toMatch(/だま/);
+    }
+  });
+});
+
+describe('LurePanel：同梱のシナリオの案内文の前提', () => {
+  it('見本のあるシナリオと無いシナリオの両方がある（上の検査が、両方の文を確かめていること）', () => {
+    const kinds = new Set(bundledLureCases.map(([, lure]) => Boolean(lure.mail)));
+    expect(kinds).toEqual(new Set([true, false]));
   });
 });
